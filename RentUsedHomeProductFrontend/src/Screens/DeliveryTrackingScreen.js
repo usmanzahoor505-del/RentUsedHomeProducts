@@ -499,6 +499,15 @@ export default function DeliveryTrackingScreen() {
             <Text style={styles.detailVal}>{deliveryData.dropoffAddress}</Text>
           </View>
 
+          {deliveryData.bookedForOther && deliveryData.recipientName && (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Family / Recipient:</Text>
+              <Text style={[styles.detailVal, { color: "#7C3AED", fontWeight: "700" }]}>
+                {deliveryData.recipientName} ({deliveryData.recipientPhone || "—"})
+              </Text>
+            </View>
+          )}
+
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Delivery Fee:</Text>
             <Text style={[styles.detailVal, { color: "#15803D", fontWeight: "700" }]}>

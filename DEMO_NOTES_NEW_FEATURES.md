@@ -184,8 +184,11 @@
 |---|---|---|
 | `src/Screens/LoginScreen.js` | **L83–L155** | Unified Customer/Courier sign-up & login; routes new Couriers to `/courier-info` and existing Couriers to `/courier-home`. |
 | `src/Screens/CourierInfoScreen.js` | **L1–L818** | Dedicated courier onboarding: personal info, vehicle type selector (Motorcycle/Car/Rickshaw/Pickup), plate input, and live device GPS calibration. |
-| `src/Screens/CourierHomeScreen.js` | **L40–L450** | Courier dashboard: Online toggle, Leaflet radar map with job pins, 1-tap GPS recalibration, job cards sorted by distance, Accept Job button. |
-| `src/Screens/CourierDeliveryScreen.js` | **L36–L350** | Active delivery workflow: Live GPS streaming interval, Google Maps deep link, Pickup OTP + photo capture, Dropoff OTP verification. |
+| `migrate_remote_dropoff.sql` | **L1–L20** | Added `recipient_name`, `recipient_phone`, and `booked_for_other` columns to `Deliveries` (for renting remotely anywhere — e.g., user in Lahore booking for family in Rawalpindi!). |
+| `src/Screens/BookingScreen.js` | **L52–L105**, **L482–L580**, **L825–L848** | **Ride-Booking Style Pickup → Dropoff Anywhere:** Pin Dropoff on Map (`LocationMapPicker`), real Haversine Trip Distance (`km`), **"Booking for Family / Someone Else?"** toggle with Recipient Name & Phone, and fetches nearby delivery services near the **Product Pickup/Dropoff city** (e.g., Rawalpindi riders even when user is in Lahore!). |
+| `src/Screens/CourierHomeScreen.js` | **L116–L125**, **L347–L395**, **L569–L582** | Added **Notifications Bell Icon with Live Red Unread Badge** on Delivery Role screen (`GET /notification/unread-count/{userId}`) + shows Family/Recipient name & phone on received request cards! |
+| `src/Screens/CourierDeliveryScreen.js` | **L444–L465** | Shows Family/Recipient name, phone & 1-tap Call button on Step 2 Dropoff card when booked remotely for family. |
+| `src/Screens/NotificationsScreen.js` | **L76–L86**, **L114–L122** | Couriers tapping `"DeliveryRequest"` notifications route directly to `/courier-home` with dedicated Truck icon. |
 | `src/Screens/DeliveryTrackingScreen.js` | **L34–L300** | Live tracking map (10s polling) showing Pickup pin, Dropoff pin, and live Rider pin + displays relevant OTP. |
 
 ---

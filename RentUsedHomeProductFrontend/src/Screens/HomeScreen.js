@@ -168,7 +168,12 @@ export default function HomeScreen() {
     return null;
   };
 
-  // Fetch products only when date filter is active; acquire live GPS in background
+  // Acquire live device GPS once on initial mount (do NOT overwrite when user switches city remotely e.g. Lahore -> Rawalpindi!)
+  useEffect(() => {
+    initializeUserLocation(hasDatesSelected);
+  }, []);
+
+  // Re-fetch products when user switches city (supports renting in any city remotely e.g. from Lahore for family in Rawalpindi)
   useEffect(() => {
     const coords = getCityCoords(userCity);
     setSearchLat(coords.latitude);
@@ -181,8 +186,6 @@ export default function HomeScreen() {
       setCityProducts([]);
     }
 
-    // Automatically acquire live GPS in background to calculate live distances
-    initializeUserLocation(hasDatesSelected);
     if (isLoggedIn && userId) {
       fetchUnreadNotifications();
     }

@@ -13,14 +13,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useNavigate } from "react-router";
-import { ArrowLeft, Bell, CheckCheck, Package, Clock, Sparkles } from "lucide-react-native";
+import { ArrowLeft, Bell, CheckCheck, Package, Clock, Sparkles, Truck } from "lucide-react-native";
 import axios from "axios";
 import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 import { useUser } from "../context/UserContext";
 
 export default function NotificationsScreen() {
   const navigate = useNavigate();
-  const { userId, isLoggedIn } = useUser();
+  const { userId, userRole, isLoggedIn } = useUser();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -73,6 +73,12 @@ export default function NotificationsScreen() {
       }
     }
 
+    // Navigate based on user role & notification type
+    if (userRole === "Courier" || item.type === "DeliveryRequest") {
+      navigate("/courier-home");
+      return;
+    }
+
     // Navigate to product if available
     if (item.product && item.product.productId) {
       navigate(`/product/${item.product.productId}`);
@@ -108,6 +114,8 @@ export default function NotificationsScreen() {
         <View style={styles.iconBox}>
           {item.type === "Availability" ? (
             <Sparkles size={20} color="#9333EA" />
+          ) : item.type === "DeliveryRequest" || item.type === "Delivery" ? (
+            <Truck size={20} color="#7C3AED" />
           ) : (
             <Package size={20} color="#3B82F6" />
           )}

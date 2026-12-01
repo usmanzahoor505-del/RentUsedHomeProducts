@@ -14,5 +14,12 @@ namespace RentUsedHomeProduct_Backend.DTOs
         public double? DeliveryLng { get; set; }
         public decimal? DeliveryFee { get; set; }
         public List<int>? RequestedCourierIds { get; set; }
+        // Ride-booking style remote booking (e.g. user in Lahore booking for family in Rawalpindi)
+        public string? PickupAddress { get; set; }
+        public double? PickupLat { get; set; }
+        public double? PickupLng { get; set; }
+        public string? RecipientName { get; set; }
+        public string? RecipientPhone { get; set; }
+        public bool BookedForOther { get; set; } = false;
     }
 }

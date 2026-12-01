@@ -443,8 +443,19 @@ export default function CourierDeliveryScreen() {
 
           <View style={styles.contactCard}>
             <View style={styles.contactInfo}>
-              <Text style={styles.contactRole}>RENTER / RECIPIENT</Text>
-              <Text style={styles.contactName}>{delivery.renter?.username || "Renter"}</Text>
+              <Text style={styles.contactRole}>
+                {delivery.bookedForOther ? "FAMILY / RECIPIENT (BOOKED REMOTELY)" : "RENTER / RECIPIENT"}
+              </Text>
+              <Text style={styles.contactName}>
+                {delivery.bookedForOther && delivery.recipientName
+                  ? delivery.recipientName
+                  : (delivery.renter?.username || "Renter")}
+              </Text>
+              {delivery.bookedForOther && (
+                <Text style={{ fontSize: 11, color: "#7C3AED", fontWeight: "600", marginTop: 1 }}>
+                  Booked by: {delivery.renter?.username} • Phone: {delivery.recipientPhone || delivery.renter?.phoneNo}
+                </Text>
+              )}
               <Text style={styles.contactAddress}>
                 {delivery.dropoffAddress || `${delivery.renter?.city || "Rawalpindi"}, Pakistan`}
               </Text>
@@ -453,7 +464,7 @@ export default function CourierDeliveryScreen() {
             <View style={styles.contactActions}>
               <TouchableOpacity
                 style={styles.actionCircleBtn}
-                onPress={() => handleCall(delivery.renter?.phoneNo)}
+                onPress={() => handleCall(delivery.recipientPhone || delivery.renter?.phoneNo)}
                 disabled={!isPickedUp}
               >
                 <Phone size={18} color={isPickedUp ? "#9333EA" : "#D1D5DB"} />

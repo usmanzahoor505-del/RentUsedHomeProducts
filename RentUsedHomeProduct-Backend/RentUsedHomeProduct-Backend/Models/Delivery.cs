@@ -67,6 +67,15 @@ namespace RentUsedHomeProduct_Backend.Models
         [Column("delivered_at")]
         public DateTime? DeliveredAt { get; set; }
 
+        [Column("recipient_name")]
+        public string? RecipientName { get; set; }
+
+        [Column("recipient_phone")]
+        public string? RecipientPhone { get; set; }
+
+        [Column("booked_for_other")]
+        public bool BookedForOther { get; set; } = false;
+
         // Navigation Properties
         [ForeignKey("RentalId")]
         public Rental? Rental { get; set; }

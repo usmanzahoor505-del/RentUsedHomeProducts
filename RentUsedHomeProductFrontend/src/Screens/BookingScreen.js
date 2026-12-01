@@ -21,7 +21,8 @@ import { useDateFilter } from "../context/DateFilterContext";
 import { useUser } from "../context/UserContext";
 import axios from "axios";
 import { API_URL } from "../utils/api";
-import { fetchUserCurrentLocation } from "../utils/locationUtils";
+import { fetchUserCurrentLocation, getCityCoords, calculateDistanceKm } from "../utils/locationUtils";
+import LocationMapPicker from "../Components/LocationMapPicker";
 
 const { width } = Dimensions.get("window");
 
@@ -48,30 +49,44 @@ export default function BookingScreen() {
   const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState("");
 
-  // Delivery Option & Nearby Couriers State (Live GPS)
+  // Delivery Option & Nearby Couriers State (Ride-Style Pickup & Dropoff Anywhere!)
   const [deliveryOption, setDeliveryOption] = useState("CourierDelivery"); // "CourierDelivery" or "SelfPickup"
   const [deliveryAddress, setDeliveryAddress] = useState(userCity ? `${userCity}, Pakistan` : "Rawalpindi, Pakistan");
   const [userGpsLat, setUserGpsLat] = useState(null);
   const [userGpsLng, setUserGpsLng] = useState(null);
+  const [showDropoffMap, setShowDropoffMap] = useState(false);
+  const [bookedForOther, setBookedForOther] = useState(false);
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientPhone, setRecipientPhone] = useState("");
   const [nearbyCouriers, setNearbyCouriers] = useState([]);
   const [selectedCourierIds, setSelectedCourierIds] = useState([]);
   const [loadingCouriers, setLoadingCouriers] = useState(false);
 
-  const loadNearbyCouriersWithGps = async () => {
+  const loadNearbyCouriersWithGps = async (customLat, customLng, customCity) => {
     try {
       setLoadingCouriers(true);
-      const loc = await fetchUserCurrentLocation(userCity || "Rawalpindi");
-      const lat = loc?.latitude || 33.5973;
-      const lng = loc?.longitude || 73.0479;
-      setUserGpsLat(lat);
-      setUserGpsLng(lng);
-      if (loc?.address && (!deliveryAddress || deliveryAddress.endsWith(", Pakistan"))) {
-        setDeliveryAddress(loc.address);
+      // Prioritize Product's Pickup/Dropoff area (so someone in Lahore renting for family in Rawalpindi gets Rawalpindi riders!)
+      let lat = customLat || product?.latitude;
+      let lng = customLng || product?.longitude;
+      let targetCity = customCity || product?.owner?.city || userCity || "Rawalpindi";
+
+      if (!lat || !lng) {
+        const loc = await fetchUserCurrentLocation(targetCity);
+        lat = loc?.latitude || getCityCoords(targetCity).latitude;
+        lng = loc?.longitude || getCityCoords(targetCity).longitude;
       }
-      const res = await axios.get(`${API_URL}/deliveries/couriers/nearby?lat=${lat}&lng=${lng}&city=${userCity || "Rawalpindi"}`);
+
+      if (!userGpsLat || !userGpsLng) {
+        const fallbackDrop = product?.latitude
+          ? { lat: product.latitude, lng: product.longitude }
+          : { lat, lng };
+        setUserGpsLat(fallbackDrop.lat);
+        setUserGpsLng(fallbackDrop.lng);
+      }
+
+      const res = await axios.get(`${API_URL}/deliveries/couriers/nearby?lat=${lat}&lng=${lng}&city=${targetCity}`);
       const list = (res.data || []).filter((c) => c.userId !== userId);
       setNearbyCouriers(list);
-      // Pre-select the nearest online courier(s) if none chosen yet
       if (selectedCourierIds.length === 0 && list.length > 0) {
         setSelectedCourierIds([list[0].userId]);
       }
@@ -86,7 +101,7 @@ export default function BookingScreen() {
     if (deliveryOption === "CourierDelivery") {
       loadNearbyCouriersWithGps();
     }
-  }, [deliveryOption, userCity]);
+  }, [deliveryOption, userCity, product?.productId]);
 
   const toggleCourierSelection = (courierId) => {
     setSelectedCourierIds((prev) =>
@@ -265,6 +280,14 @@ export default function BookingScreen() {
         setIsSubmitting(false);
         return;
       }
+      if (isDelivery && bookedForOther && (!recipientName.trim() || !recipientPhone.trim())) {
+        Alert.alert(
+          "Recipient Info Required",
+          "Please enter your family member / recipient's name and phone number for dropoff."
+        );
+        setIsSubmitting(false);
+        return;
+      }
       const payload = {
         ProductId: product.productId,
         OwnerId: product.owner?.userId || product.userId || product.ownerId,
@@ -272,11 +295,17 @@ export default function BookingScreen() {
         StartDate: format(startDate, 'yyyy-MM-dd'),
         EndDate: format(getCalculatedEndDate(), 'yyyy-MM-dd'),
         DeliveryOption: deliveryOption,
+        PickupAddress: product.location || `${product.owner?.city || "Rawalpindi"}, Pakistan`,
+        PickupLat: product.latitude || null,
+        PickupLng: product.longitude || null,
         DeliveryAddress: isDelivery ? deliveryAddress : null,
         DeliveryLat: isDelivery ? userGpsLat : null,
         DeliveryLng: isDelivery ? userGpsLng : null,
         DeliveryFee: isDelivery ? 250 : 0,
         RequestedCourierIds: isDelivery ? selectedCourierIds : [],
+        BookedForOther: isDelivery ? bookedForOther : false,
+        RecipientName: isDelivery && bookedForOther ? recipientName.trim() : null,
+        RecipientPhone: isDelivery && bookedForOther ? recipientPhone.trim() : null,
       };
       
       console.log("Sending Payload:", payload);
@@ -452,14 +481,103 @@ export default function BookingScreen() {
 
           {deliveryOption === "CourierDelivery" && (
             <View style={styles.deliveryAddressContainer}>
-              <Text style={styles.deliveryAddressLabel}>Your Delivery Dropoff Address:</Text>
-              <TextInput
-                style={styles.deliveryAddressInput}
-                placeholder="Street address, house #, area..."
-                value={deliveryAddress}
-                onChangeText={setDeliveryAddress}
-                placeholderTextColor="#9CA3AF"
-              />
+              {/* Ride-Style Pickup & Dropoff Location Card (Rent Anywhere — e.g. from Lahore for Family in Rawalpindi) */}
+              <View style={{ backgroundColor: "#FAF5FF", borderWidth: 1, borderColor: "#E9D5FF", borderRadius: 14, padding: 12, marginBottom: 12 }}>
+                <Text style={{ fontSize: 12, fontWeight: "800", color: "#581C87", marginBottom: 8 }}>
+                  📍 Ride-Style Pickup & Dropoff (Rent Anywhere!)
+                </Text>
+
+                {/* Pickup Location (Product Owner) */}
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#9333EA", marginRight: 8 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10, fontWeight: "700", color: "#6B7280" }}>PICKUP LOCATION (PRODUCT)</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#111827" }} numberOfLines={1}>
+                      {product?.location || `${product?.owner?.city || "Rawalpindi"}, Pakistan`}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Dropoff Location (Anywhere — Pin on Map!) */}
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#10B981", marginRight: 8 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10, fontWeight: "700", color: "#6B7280" }}>DROPOFF LOCATION (YOURS OR FAMILY)</Text>
+                    <TextInput
+                      style={[styles.deliveryAddressInput, { marginTop: 4 }]}
+                      placeholder="e.g. House #12, Bahria Town, Rawalpindi..."
+                      value={deliveryAddress}
+                      onChangeText={setDeliveryAddress}
+                      placeholderTextColor="#9CA3AF"
+                    />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: "#9333EA",
+                      paddingVertical: 9,
+                      borderRadius: 10,
+                    }}
+                    onPress={() => setShowDropoffMap(true)}
+                  >
+                    <MapPin size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>
+                      Pin Dropoff on Map
+                    </Text>
+                  </TouchableOpacity>
+                  {product?.latitude && userGpsLat && (
+                    <View style={{ backgroundColor: "#DCFCE7", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 }}>
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: "#15803D" }}>
+                        Trip: {calculateDistanceKm(product.latitude, product.longitude, userGpsLat, userGpsLng) ?? 0} km
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Book for Family / Someone Else Toggle */}
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#E9D5FF" }}>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#111827" }}>
+                      Booking for Family / Someone Else?
+                    </Text>
+                    <Text style={{ fontSize: 11, color: "#6B7280" }}>
+                      e.g. You're in Lahore & ordering for family in Rawalpindi
+                    </Text>
+                  </View>
+                  <Switch
+                    value={bookedForOther}
+                    onValueChange={setBookedForOther}
+                    trackColor={{ false: "#D1D5DB", true: "#C084FC" }}
+                    thumbColor={bookedForOther ? "#9333EA" : "#F9FAFB"}
+                  />
+                </View>
+
+                {bookedForOther && (
+                  <View style={{ marginTop: 10, gap: 8 }}>
+                    <TextInput
+                      style={styles.deliveryAddressInput}
+                      placeholder="Family / Recipient Name (e.g. Haji Zahoor)"
+                      value={recipientName}
+                      onChangeText={setRecipientName}
+                      placeholderTextColor="#9CA3AF"
+                    />
+                    <TextInput
+                      style={styles.deliveryAddressInput}
+                      placeholder="Recipient Phone (e.g. 0300-1122334)"
+                      value={recipientPhone}
+                      onChangeText={setRecipientPhone}
+                      keyboardType="phone-pad"
+                      placeholderTextColor="#9CA3AF"
+                    />
+                  </View>
+                )}
+              </View>
 
               {/* Nearby Delivery Service Users List (Multi-Select 1 or More) */}
               <View style={styles.courierListHeader}>
@@ -704,6 +822,27 @@ export default function BookingScreen() {
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* Dropoff Location Map Picker Modal (Pin Dropoff Anywhere — e.g. Family in Rawalpindi from Lahore!) */}
+      <LocationMapPicker
+        visible={showDropoffMap}
+        onClose={() => setShowDropoffMap(false)}
+        initialLocation={{
+          latitude: userGpsLat || product?.latitude || getCityCoords(product?.owner?.city || userCity).latitude,
+          longitude: userGpsLng || product?.longitude || getCityCoords(product?.owner?.city || userCity).longitude,
+          address: deliveryAddress || product?.location || `${product?.owner?.city || "Rawalpindi"}, Pakistan`,
+          city: product?.owner?.city || userCity || "Rawalpindi",
+        }}
+        onSelectLocation={(loc) => {
+          setDeliveryAddress(loc.address);
+          setUserGpsLat(loc.latitude);
+          setUserGpsLng(loc.longitude);
+          // Re-fetch delivery riders near the pinned dropoff/pickup area!
+          loadNearbyCouriersWithGps(loc.latitude, loc.longitude, product?.owner?.city || userCity);
+        }}
+        mode="select"
+        autoLocate={false}
+      />
     </SafeAreaView>
   );
 }

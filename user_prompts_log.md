@@ -1501,6 +1501,35 @@ This document records all prompts and instructions provided by the user in this 
      - Recompiled `index.android.bundle` and rebuilt Android Debug APK (`assembleDebug`).
      - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.
 
+---
+
+### Prompt 73
+- **Timestamp**: 2026-12-01T21:49:46+05:00
+- **Prompt**:
+  ```text
+  notifcation revived also the delivery role screen
+  after that add if user in lahore my family in pindi they want product for rent and you will be rent from lahore same like we book a ride in pickup and drop location we rent the product any where also add this work work like loop
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Notifications Bell & Routing on Delivery Role Screen (`CourierHomeScreen.js`, `NotificationsScreen.js`)**:
+     - Added a Notification Bell button with live red unread badge in `CourierHomeScreen` header polling `GET /api/notification/unread-count/{userId}` every 10 seconds.
+     - Updated `NotificationsScreen.js` so Couriers tapping `"DeliveryRequest"` notifications route directly to `/courier-home` and see a dedicated Truck icon.
+  3. **Remote "Rent Anywhere for Family" (Ride-Style Pickup & Dropoff Location — e.g., Lahore → Rawalpindi)**:
+     - **SQL Server (`migrate_remote_dropoff.sql`)**: Added `recipient_name`, `recipient_phone`, and `booked_for_other` columns to `Deliveries`.
+     - **Backend (`Models/Delivery.cs`, `DTOS/RentalDto.cs`, `RentalController.cs`, `DeliveriesController.cs`)**:
+       - Stores Pickup & Dropoff coordinates/addresses, calculates real Haversine `DistanceKm` (Pickup → Dropoff), stores Family Recipient Name & Phone (`BookedForOther = true`), includes recipient details in `"New Delivery Request!"` alerts, and returns recipient & trip distance fields across all delivery endpoints.
+     - **Frontend (`HomeScreen.js`, `BookingScreen.js`, `CourierHomeScreen.js`, `CourierDeliveryScreen.js`, `DeliveryTrackingScreen.js`)**:
+       - Fixed `HomeScreen.js` so switching to a remote city (e.g., selecting Rawalpindi while physically in Lahore) is never overwritten by device GPS.
+       - Upgraded `BookingScreen.js` with a ride-booking style **Pickup → Dropoff Location** card, **`Pin Dropoff on Map`** modal (`LocationMapPicker` centered on the product's city), live Haversine **Trip Distance (km)** badge, **"Booking for Family / Someone Else?"** toggle with Recipient Name & Phone, and automatic fetching of nearby couriers near the **Product Pickup/Dropoff city** (e.g., Rawalpindi riders).
+       - Updated `CourierHomeScreen.js`, `CourierDeliveryScreen.js` (with 1-tap Call to family member), and `DeliveryTrackingScreen.js` to display Family Recipient info and remote Dropoff OTP.
+  4. **Automated 8-Case End-to-End Verification (`8 PASSED, 0 FAILED`)**:
+     - Verified remote user in Lahore finding 3 Rawalpindi couriers near Saddar pickup, booking Product 27 for Family (`Father - Haji Zahoor`, `0300-1122334`) in Bahria Town, Rawalpindi (`TripKm = 9.5 km`), Courier 23 receiving unread bell count & `"New Delivery Request!"` with family info, Courier 23 accepting & destroying Courier 20's request + stale notification, remote tracking displaying Family Recipient & 4-digit Dropoff OTP, and full DB cleanup.
+  5. **Build & Git Sync**:
+     - Recompiled `index.android.bundle` and built final Android Debug APK (`assembleDebug`).
+     - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.
+
+
 
 
 

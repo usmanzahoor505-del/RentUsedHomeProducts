@@ -373,19 +373,47 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 var pickupOtp = rand.Next(1000, 9999).ToString();
                 var dropoffOtp = rand.Next(1000, 9999).ToString();
 
+                var pickupLat = dto.PickupLat ?? product.Latitude ?? owner?.CurrentLatitude;
+                var pickupLng = dto.PickupLng ?? product.Longitude ?? owner?.CurrentLongitude;
+                var dropoffLat = dto.DeliveryLat ?? renter?.CurrentLatitude;
+                var dropoffLng = dto.DeliveryLng ?? renter?.CurrentLongitude;
+
+                double? tripDistanceKm = null;
+                if (pickupLat.HasValue && pickupLng.HasValue && dropoffLat.HasValue && dropoffLng.HasValue)
+                {
+                    const double R = 6371;
+                    var dLat = (dropoffLat.Value - pickupLat.Value) * Math.PI / 180.0;
+                    var dLon = (dropoffLng.Value - pickupLng.Value) * Math.PI / 180.0;
+                    var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                            Math.Cos(pickupLat.Value * Math.PI / 180.0) * Math.Cos(dropoffLat.Value * Math.PI / 180.0) *
+                            Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+                    var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+                    tripDistanceKm = Math.Round(R * c, 1);
+                }
+
                 var delivery = new Delivery
                 {
                     RentalId = rental.RentalId,
                     Status = "Pending",
-                    PickupAddress = !string.IsNullOrWhiteSpace(product.Location) ? product.Location : $"{owner?.City}, Pakistan",
-                    PickupLatitude = product.Latitude ?? owner?.CurrentLatitude,
-                    PickupLongitude = product.Longitude ?? owner?.CurrentLongitude,
+                    PickupAddress = !string.IsNullOrWhiteSpace(dto.PickupAddress)
+                        ? dto.PickupAddress
+                        : (!string.IsNullOrWhiteSpace(product.Location) ? product.Location : $"{owner?.City}, Pakistan"),
+                    PickupLatitude = pickupLat,
+                    PickupLongitude = pickupLng,
                     DropoffAddress = !string.IsNullOrWhiteSpace(dto.DeliveryAddress) ? dto.DeliveryAddress : $"{renter?.City}, Pakistan",
-                    DropoffLatitude = dto.DeliveryLat ?? renter?.CurrentLatitude,
-                    DropoffLongitude = dto.DeliveryLng ?? renter?.CurrentLongitude,
+                    DropoffLatitude = dropoffLat,
+                    DropoffLongitude = dropoffLng,
+                    DistanceKm = tripDistanceKm,
                     DeliveryFee = deliveryFee,
                     PickupOtp = pickupOtp,
                     DropoffOtp = dropoffOtp,
+                    RecipientName = dto.BookedForOther && !string.IsNullOrWhiteSpace(dto.RecipientName)
+                        ? dto.RecipientName.Trim()
+                        : renter?.Username,
+                    RecipientPhone = dto.BookedForOther && !string.IsNullOrWhiteSpace(dto.RecipientPhone)
+                        ? dto.RecipientPhone.Trim()
+                        : renter?.PhoneNo,
+                    BookedForOther = dto.BookedForOther,
                     CreatedAt = DateTime.UtcNow
                 };
 
@@ -423,12 +451,16 @@ namespace RentUsedHomeProduct_Backend.Controllers
                         CreatedAt = DateTime.Now
                     });
 
+                    var recipientNote = delivery.BookedForOther && !string.IsNullOrWhiteSpace(delivery.RecipientName)
+                        ? $" Deliver to: {delivery.RecipientName} ({delivery.RecipientPhone})."
+                        : "";
+
                     _context.Notifications.Add(new Notification
                     {
                         UserId = cid,
                         ProductId = product.ProductId,
                         Title = "New Delivery Request!",
-                        Message = $"{renter?.Username ?? "A renter"} requested you to deliver '{product.Title}' (Rs. {deliveryFee:0}). Pickup: {delivery.PickupAddress} → Dropoff: {delivery.DropoffAddress}.",
+                        Message = $"{renter?.Username ?? "A renter"} requested you to deliver '{product.Title}' (Rs. {deliveryFee:0}). Pickup: {delivery.PickupAddress} → Dropoff: {delivery.DropoffAddress}.{recipientNote}",
                         Type = "DeliveryRequest",
                         IsRead = false,
                         CreatedAt = DateTime.Now

@@ -30,6 +30,7 @@ import {
   ChevronRight,
   Edit3,
   XCircle,
+  Bell,
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
@@ -67,6 +68,7 @@ export default function CourierHomeScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [acceptingId, setAcceptingId] = useState(null);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
   const webViewRef = useRef(null);
 
@@ -116,6 +118,12 @@ export default function CourierHomeScreen() {
         const resActive = await api.get(`/deliveries/active/${userId}`);
         const act = resActive.data?.hasActive ? (resActive.data.delivery || resActive.data) : null;
         setActiveDelivery(act);
+
+        // 3. Fetch unread notification count for delivery role bell badge
+        const resUnread = await api.get(`/notification/unread-count/${userId}`).catch(() => null);
+        if (resUnread?.data !== undefined) {
+          setUnreadNotifCount(resUnread.data?.unreadCount || 0);
+        }
       }
     } catch (error) {
       console.error("Failed to load courier data:", error);
@@ -337,13 +345,51 @@ export default function CourierHomeScreen() {
           </TouchableOpacity>
 
           <View style={styles.headerRightActions}>
+            <TouchableOpacity
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                backgroundColor: "#FAF5FF",
+                justifyContent: "center",
+                alignItems: "center",
+                marginRight: 6,
+                borderWidth: 1,
+                borderColor: "#E9D5FF",
+              }}
+              onPress={() => navigate("/notifications")}
+              activeOpacity={0.8}
+            >
+              <Bell size={18} color="#9333EA" />
+              {unreadNotifCount > 0 && (
+                <View
+                  style={{
+                    position: "absolute",
+                    top: -2,
+                    right: -2,
+                    minWidth: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    backgroundColor: "#EF4444",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    paddingHorizontal: 4,
+                  }}
+                >
+                  <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>
+                    {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
             <TouchableOpacity 
               style={styles.vehicleInfoBtn} 
               onPress={() => navigate("/courier-info")}
               activeOpacity={0.8}
             >
               <Edit3 size={13} color="#9333EA" style={{ marginRight: 4 }} />
-              <Text style={styles.vehicleInfoBtnText}>Vehicle & Info</Text>
+              <Text style={styles.vehicleInfoBtnText}>Info</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
@@ -521,8 +567,14 @@ export default function CourierHomeScreen() {
                   <View style={styles.routeStep}>
                     <View style={[styles.stepDot, { backgroundColor: "#10B981" }]} />
                     <View style={styles.stepInfo}>
-                      <Text style={styles.stepLabel}>DELIVER TO RENTER</Text>
-                      <Text style={styles.stepName}>{item.renter?.username || "Renter"}</Text>
+                      <Text style={styles.stepLabel}>
+                        {item.bookedForOther ? "DELIVER TO FAMILY / RECIPIENT" : "DELIVER TO RENTER"}
+                      </Text>
+                      <Text style={styles.stepName}>
+                        {item.bookedForOther && item.recipientName
+                          ? `${item.recipientName}${item.recipientPhone ? ` (${item.recipientPhone})` : ""}`
+                          : (item.renter?.username || "Renter")}
+                      </Text>
                       <Text style={styles.stepAddress} numberOfLines={1}>
                         {item.dropoffAddress || `${item.renter?.city || userCity}, Pakistan`}
                       </Text>
