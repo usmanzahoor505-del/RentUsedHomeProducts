@@ -18,11 +18,158 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // GET AVAILABLE DELIVERIES (Nearest to Courier)
-        // GET: api/deliveries/available?lat=33.5973&lng=73.0479&city=Rawalpindi
+        // GET ALL NEARBY DELIVERY SERVICE USERS (COURIERS) SORTED BY GPS DISTANCE
+        // GET: api/deliveries/couriers/nearby?lat=33.5973&lng=73.0479&city=Rawalpindi
+        // =====================
+        [HttpGet("couriers/nearby")]
+        public async Task<IActionResult> GetNearbyCouriers(
+            [FromQuery] double? lat,
+            [FromQuery] double? lng,
+            [FromQuery] string? city)
+        {
+            var couriers = await _context.Users
+                .Where(u => u.Role == "Courier")
+                .ToListAsync();
+
+            var activeCourierIds = (await _context.Deliveries
+                .Where(d => d.CourierId.HasValue && d.Status != "Delivered" && d.Status != "Cancelled")
+                .Select(d => d.CourierId!.Value)
+                .Distinct()
+                .ToListAsync()).ToHashSet();
+
+            var completedCounts = await _context.Deliveries
+                .Where(d => d.CourierId.HasValue && d.Status == "Delivered")
+                .GroupBy(d => d.CourierId!.Value)
+                .Select(g => new { CourierId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.CourierId, x => x.Count);
+
+            var result = couriers.Select(c =>
+            {
+                double? distKm = null;
+                if (lat.HasValue && lng.HasValue && c.CurrentLatitude.HasValue && c.CurrentLongitude.HasValue)
+                {
+                    distKm = Math.Round(CalculateDistance(lat.Value, lng.Value, c.CurrentLatitude.Value, c.CurrentLongitude.Value), 1);
+                }
+
+                return new
+                {
+                    c.UserId,
+                    c.Username,
+                    c.PhoneNo,
+                    c.City,
+                    VehicleType = c.VehicleType ?? "Motorcycle",
+                    VehiclePlate = c.VehiclePlate ?? "N/A",
+                    c.IsOnline,
+                    IsBusy = activeCourierIds.Contains(c.UserId),
+                    CompletedDeliveries = completedCounts.ContainsKey(c.UserId) ? completedCounts[c.UserId] : 0,
+                    Rating = c.AvgOwnerRating ?? 4.8,
+                    Latitude = c.CurrentLatitude,
+                    Longitude = c.CurrentLongitude,
+                    DistanceKm = distKm
+                };
+            })
+            .OrderByDescending(c => c.IsOnline)
+            .ThenBy(c => c.IsBusy)
+            .ThenBy(c => c.DistanceKm ?? 999999)
+            .ToList();
+
+            return Ok(result);
+        }
+
+        // =====================
+        // GET RECEIVED DELIVERY REQUESTS FOR A SPECIFIC COURIER
+        // GET: api/deliveries/requests/{courierId}?lat=33.5973&lng=73.0479
+        // =====================
+        [HttpGet("requests/{courierId}")]
+        public async Task<IActionResult> GetCourierRequests(int courierId, [FromQuery] double? lat, [FromQuery] double? lng)
+        {
+            var pendingRequests = await _context.DeliveryRequests
+                .Include(dr => dr.Delivery)
+                    .ThenInclude(d => d!.Rental)
+                        .ThenInclude(r => r!.Product)
+                            .ThenInclude(p => p!.ProductImages)
+                .Include(dr => dr.Delivery)
+                    .ThenInclude(d => d!.Rental)
+                        .ThenInclude(r => r!.Owner)
+                .Include(dr => dr.Delivery)
+                    .ThenInclude(d => d!.Rental)
+                        .ThenInclude(r => r!.Renter)
+                .Where(dr =>
+                    dr.CourierId == courierId &&
+                    dr.Status == "Pending" &&
+                    dr.Delivery != null &&
+                    dr.Delivery.Status == "Pending" &&
+                    dr.Delivery.CourierId == null)
+                .ToListAsync();
+
+            var result = pendingRequests.Select(dr =>
+            {
+                var d = dr.Delivery!;
+                double dist = 0;
+                if (lat.HasValue && lng.HasValue && d.PickupLatitude.HasValue && d.PickupLongitude.HasValue)
+                {
+                    dist = CalculateDistance(lat.Value, lng.Value, d.PickupLatitude.Value, d.PickupLongitude.Value);
+                }
+
+                var primaryImg = d.Rental?.Product?.ProductImages?.FirstOrDefault(i => i.IsPrimary)?.ImageUrl
+                    ?? d.Rental?.Product?.ProductImages?.FirstOrDefault()?.ImageUrl;
+
+                return new
+                {
+                    dr.RequestId,
+                    RequestStatus = dr.Status,
+                    d.DeliveryId,
+                    d.RentalId,
+                    d.Status,
+                    d.PickupAddress,
+                    d.PickupLatitude,
+                    d.PickupLongitude,
+                    d.DropoffAddress,
+                    d.DropoffLatitude,
+                    d.DropoffLongitude,
+                    d.DeliveryFee,
+                    DistanceToPickupKm = Math.Round(dist, 1),
+                    TripDistanceKm = d.DistanceKm.HasValue ? Math.Round(d.DistanceKm.Value, 1) : 3.5,
+                    Product = new
+                    {
+                        d.Rental?.Product?.ProductId,
+                        d.Rental?.Product?.Title,
+                        d.Rental?.Product?.PricePerDay,
+                        PrimaryImage = primaryImg
+                    },
+                    Owner = new
+                    {
+                        d.Rental?.Owner?.UserId,
+                        d.Rental?.Owner?.Username,
+                        d.Rental?.Owner?.PhoneNo,
+                        d.Rental?.Owner?.City
+                    },
+                    Renter = new
+                    {
+                        d.Rental?.Renter?.UserId,
+                        d.Rental?.Renter?.Username,
+                        d.Rental?.Renter?.PhoneNo,
+                        d.Rental?.Renter?.City
+                    },
+                    d.CreatedAt
+                };
+            })
+            .OrderBy(x => x.DistanceToPickupKm)
+            .ToList();
+
+            return Ok(result);
+        }
+
+        // =====================
+        // GET AVAILABLE DELIVERIES (Respects Targeted Requests if courierId is supplied!)
+        // GET: api/deliveries/available?courierId=23&lat=33.5973&lng=73.0479&city=Rawalpindi
         // =====================
         [HttpGet("available")]
-        public async Task<IActionResult> GetAvailable([FromQuery] double? lat, [FromQuery] double? lng, [FromQuery] string? city)
+        public async Task<IActionResult> GetAvailable(
+            [FromQuery] int? courierId,
+            [FromQuery] double? lat,
+            [FromQuery] double? lng,
+            [FromQuery] string? city)
         {
             var query = _context.Deliveries
                 .Include(d => d.Rental)
@@ -35,6 +182,27 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 .Where(d => d.Status == "Pending" && d.CourierId == null);
 
             var list = await query.ToListAsync();
+
+            // If courierId is provided, show ONLY:
+            // 1) Deliveries where a Pending DeliveryRequest was sent specifically to this courier, OR
+            // 2) Legacy open broadcast deliveries that have zero DeliveryRequests rows at all
+            if (courierId.HasValue)
+            {
+                var deliveryIds = list.Select(d => d.DeliveryId).ToList();
+                var allReqs = await _context.DeliveryRequests
+                    .Where(dr => deliveryIds.Contains(dr.DeliveryId))
+                    .ToListAsync();
+
+                var deliveriesWithTargets = allReqs.Select(dr => dr.DeliveryId).ToHashSet();
+                var myPendingDeliveries = allReqs
+                    .Where(dr => dr.CourierId == courierId.Value && dr.Status == "Pending")
+                    .Select(dr => dr.DeliveryId)
+                    .ToHashSet();
+
+                list = list.Where(d =>
+                    myPendingDeliveries.Contains(d.DeliveryId) ||
+                    !deliveriesWithTargets.Contains(d.DeliveryId)).ToList();
+            }
 
             var result = list.Select(d =>
             {
@@ -273,6 +441,23 @@ namespace RentUsedHomeProduct_Backend.Controllers
             var primaryImg = delivery.Rental?.Product?.ProductImages?.FirstOrDefault(i => i.IsPrimary)?.ImageUrl 
                 ?? delivery.Rental?.Product?.ProductImages?.FirstOrDefault()?.ImageUrl;
 
+            var sentRequests = await _context.DeliveryRequests
+                .Include(dr => dr.Courier)
+                .Where(dr => dr.DeliveryId == delivery.DeliveryId)
+                .OrderByDescending(dr => dr.CreatedAt)
+                .Select(dr => new
+                {
+                    dr.RequestId,
+                    dr.CourierId,
+                    CourierName = dr.Courier != null ? dr.Courier.Username : "Courier",
+                    VehicleType = dr.Courier != null ? (dr.Courier.VehicleType ?? "Motorcycle") : "Motorcycle",
+                    VehiclePlate = dr.Courier != null ? (dr.Courier.VehiclePlate ?? "N/A") : "N/A",
+                    dr.Status,
+                    dr.CreatedAt,
+                    dr.RespondedAt
+                })
+                .ToListAsync();
+
             return Ok(new
             {
                 delivery.DeliveryId,
@@ -293,6 +478,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 delivery.CreatedAt,
                 delivery.PickedUpAt,
                 delivery.DeliveredAt,
+                SentRequests = sentRequests,
                 Product = new
                 {
                     delivery.Rental?.Product?.ProductId,
@@ -327,7 +513,152 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // ACCEPT DELIVERY (By Courier)
+        // SEND DELIVERY REQUEST TO 1 OR MORE ADDITIONAL COURIERS (While Pending)
+        // POST: api/deliveries/{id}/send-requests
+        // =====================
+        [HttpPost("{id}/send-requests")]
+        public async Task<IActionResult> SendDeliveryRequests(int id, [FromBody] SendDeliveryRequestsDto dto)
+        {
+            var delivery = await _context.Deliveries
+                .Include(d => d.Rental)
+                    .ThenInclude(r => r!.Product)
+                .Include(d => d.Rental)
+                    .ThenInclude(r => r!.Renter)
+                .FirstOrDefaultAsync(d => d.DeliveryId == id);
+
+            if (delivery == null)
+                return NotFound(new { message = "Delivery not found!" });
+
+            if (delivery.Status != "Pending" || delivery.CourierId != null)
+                return BadRequest(new { message = "Delivery has already been accepted or closed." });
+
+            if (dto.CourierIds == null || !dto.CourierIds.Any())
+                return BadRequest(new { message = "Please select at least one delivery service." });
+
+            var validCouriers = await _context.Users
+                .Where(u => u.Role == "Courier" && dto.CourierIds.Contains(u.UserId))
+                .Select(u => u.UserId)
+                .Distinct()
+                .ToListAsync();
+
+            var existingReqs = await _context.DeliveryRequests
+                .Where(dr => dr.DeliveryId == id)
+                .ToListAsync();
+
+            int newlySent = 0;
+            var prodTitle = delivery.Rental?.Product?.Title ?? "Rental Item";
+            var renterName = delivery.Rental?.Renter?.Username ?? "A renter";
+
+            foreach (var cid in validCouriers)
+            {
+                var existing = existingReqs.FirstOrDefault(r => r.CourierId == cid);
+                if (existing != null)
+                {
+                    if (existing.Status == "Pending") continue; // Already requested!
+                    existing.Status = "Pending";
+                    existing.RespondedAt = null;
+                    existing.CreatedAt = DateTime.Now;
+                }
+                else
+                {
+                    _context.DeliveryRequests.Add(new DeliveryRequest
+                    {
+                        DeliveryId = id,
+                        CourierId = cid,
+                        Status = "Pending",
+                        CreatedAt = DateTime.Now
+                    });
+                }
+
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = cid,
+                    ProductId = delivery.Rental?.ProductId,
+                    Title = "New Delivery Request!",
+                    Message = $"{renterName} requested you to deliver '{prodTitle}' (Rs. {delivery.DeliveryFee:0}). Pickup: {delivery.PickupAddress} → Dropoff: {delivery.DropoffAddress}.",
+                    Type = "DeliveryRequest",
+                    IsRead = false,
+                    CreatedAt = DateTime.Now
+                });
+                newlySent++;
+            }
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = newlySent > 0
+                    ? $"Delivery request sent to {newlySent} delivery partner(s)!"
+                    : "Selected delivery partner(s) already have a pending request.",
+                newlySent
+            });
+        }
+
+        // =====================
+        // DECLINE DELIVERY REQUEST (By Courier — remains Pending for other couriers!)
+        // POST: api/deliveries/{id}/decline
+        // =====================
+        [HttpPost("{id}/decline")]
+        public async Task<IActionResult> DeclineDelivery(int id, [FromBody] DeclineDeliveryDto dto)
+        {
+            var delivery = await _context.Deliveries
+                .Include(d => d.Rental)
+                    .ThenInclude(r => r!.Product)
+                .FirstOrDefaultAsync(d => d.DeliveryId == id);
+
+            if (delivery == null)
+                return NotFound(new { message = "Delivery not found!" });
+
+            var req = await _context.DeliveryRequests
+                .FirstOrDefaultAsync(dr => dr.DeliveryId == id && dr.CourierId == dto.CourierId);
+
+            if (req != null)
+            {
+                req.Status = "Declined";
+                req.RespondedAt = DateTime.Now;
+            }
+            else
+            {
+                _context.DeliveryRequests.Add(new DeliveryRequest
+                {
+                    DeliveryId = id,
+                    CourierId = dto.CourierId,
+                    Status = "Declined",
+                    CreatedAt = DateTime.Now,
+                    RespondedAt = DateTime.Now
+                });
+            }
+
+            await _context.SaveChangesAsync();
+
+            // Check if ANY other delivery partner still has a Pending request
+            var remainingPending = await _context.DeliveryRequests
+                .CountAsync(dr => dr.DeliveryId == id && dr.Status == "Pending");
+
+            if (remainingPending == 0 && delivery.Status == "Pending" && delivery.Rental != null)
+            {
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = delivery.Rental.RenterId,
+                    ProductId = delivery.Rental.ProductId,
+                    Title = "Delivery Request Declined",
+                    Message = $"Your delivery request for '{delivery.Rental.Product?.Title ?? "item"}' was declined. Open Tracking to send a request to other nearby delivery partners!",
+                    Type = "Delivery",
+                    IsRead = false,
+                    CreatedAt = DateTime.Now
+                });
+                await _context.SaveChangesAsync();
+            }
+
+            return Ok(new
+            {
+                message = "Delivery request declined.",
+                remainingPendingCouriers = remainingPending
+            });
+        }
+
+        // =====================
+        // ACCEPT DELIVERY (First-Accept-Wins -> DESTROYS request for ALL OTHER delivery services!)
         // POST: api/deliveries/{id}/accept
         // =====================
         [HttpPost("{id}/accept")]
@@ -335,6 +666,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
         {
             var delivery = await _context.Deliveries
                 .Include(d => d.Rental)
+                    .ThenInclude(r => r!.Product)
                 .FirstOrDefaultAsync(d => d.DeliveryId == id);
 
             if (delivery == null)
@@ -362,37 +694,95 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 delivery.DropoffOtp = rand.Next(1000, 9999).ToString();
             }
 
-            // Also set initial courier location
+            // Set initial courier GPS location
             if (courier.CurrentLatitude.HasValue && courier.CurrentLongitude.HasValue)
             {
                 delivery.CourierLatitude = courier.CurrentLatitude;
                 delivery.CourierLongitude = courier.CurrentLongitude;
             }
 
-            // Create notification for Owner
+            // 1. Mark accepting courier's request as Accepted
+            var allDeliveryRequests = await _context.DeliveryRequests
+                .Where(dr => dr.DeliveryId == id)
+                .ToListAsync();
+
+            var myReq = allDeliveryRequests.FirstOrDefault(dr => dr.CourierId == dto.CourierId);
+            if (myReq != null)
+            {
+                myReq.Status = "Accepted";
+                myReq.RespondedAt = DateTime.Now;
+            }
+            else
+            {
+                _context.DeliveryRequests.Add(new DeliveryRequest
+                {
+                    DeliveryId = id,
+                    CourierId = dto.CourierId,
+                    Status = "Accepted",
+                    CreatedAt = DateTime.Now,
+                    RespondedAt = DateTime.Now
+                });
+            }
+
+            // 2. DESTROY requests for ALL OTHER delivery services so they can never accept it!
+            var otherRequests = allDeliveryRequests.Where(dr => dr.CourierId != dto.CourierId).ToList();
+            var otherCourierIds = otherRequests.Select(dr => dr.CourierId).ToList();
+            int destroyedRequestsCount = otherRequests.Count;
+            if (otherRequests.Any())
+            {
+                _context.DeliveryRequests.RemoveRange(otherRequests);
+            }
+
+            // Also remove unread DeliveryRequest notifications from the other couriers
+            if (otherCourierIds.Any() && delivery.Rental != null)
+            {
+                var staleNotifs = await _context.Notifications
+                    .Where(n =>
+                        otherCourierIds.Contains(n.UserId) &&
+                        n.ProductId == delivery.Rental.ProductId &&
+                        n.Type == "DeliveryRequest" &&
+                        !n.IsRead)
+                    .ToListAsync();
+                if (staleNotifs.Any())
+                    _context.Notifications.RemoveRange(staleNotifs);
+            }
+
+            var prodTitle = delivery.Rental?.Product?.Title ?? "your rental item";
+            var vehicleInfo = !string.IsNullOrWhiteSpace(courier.VehicleType)
+                ? $"{courier.VehicleType} ({courier.VehiclePlate ?? "N/A"})"
+                : "Delivery Partner";
+
+            // 3. Create notification for Renter (rented user!)
+            _context.Notifications.Add(new Notification
+            {
+                UserId = delivery.Rental!.RenterId,
+                ProductId = delivery.Rental.ProductId,
+                Title = "Delivery Partner Accepted!",
+                Message = $"{courier.Username} ({vehicleInfo}) accepted your delivery request for '{prodTitle}' and is heading to pickup. Tap to track live GPS!",
+                Type = "Delivery",
+                IsRead = false,
+                CreatedAt = DateTime.Now
+            });
+
+            // 4. Create notification for Owner
             _context.Notifications.Add(new Notification
             {
                 UserId = delivery.Rental.OwnerId,
                 ProductId = delivery.Rental.ProductId,
                 Title = "Courier Assigned!",
-                Message = $"Courier {courier.Username} has accepted your rental delivery and is heading for pickup.",
+                Message = $"Courier {courier.Username} ({vehicleInfo}) has accepted pickup for '{prodTitle}'. Share your Pickup OTP ({delivery.PickupOtp}) on arrival.",
                 Type = "Delivery",
-                CreatedAt = DateTime.UtcNow
-            });
-
-            // Create notification for Renter
-            _context.Notifications.Add(new Notification
-            {
-                UserId = delivery.Rental.RenterId,
-                ProductId = delivery.Rental.ProductId,
-                Title = "Courier on the way!",
-                Message = $"Courier {courier.Username} is picking up your rental item.",
-                Type = "Delivery",
-                CreatedAt = DateTime.UtcNow
+                IsRead = false,
+                CreatedAt = DateTime.Now
             });
 
             await _context.SaveChangesAsync();
-            return Ok(new { message = "Delivery accepted successfully!", status = "Assigned" });
+            return Ok(new
+            {
+                message = "Delivery accepted successfully! Request removed from all other delivery partners.",
+                status = "Assigned",
+                destroyedOtherRequests = destroyedRequestsCount
+            });
         }
 
         // =====================

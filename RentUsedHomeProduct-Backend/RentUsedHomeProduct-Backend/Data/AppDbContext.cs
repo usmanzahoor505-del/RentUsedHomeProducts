@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<Wishlist> Wishlists { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<Delivery> Deliveries { get; set; }
+    public DbSet<DeliveryRequest> DeliveryRequests { get; set; }
     public DbSet<RecurringBooking> RecurringBookings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -105,6 +106,23 @@ public class AppDbContext : DbContext
             .HasOne(rb => rb.OriginalProduct)
             .WithMany()
             .HasForeignKey(rb => rb.OriginalProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // DeliveryRequest (1 Delivery -> Many targeted Couriers)
+        modelBuilder.Entity<DeliveryRequest>()
+            .HasIndex(dr => new { dr.DeliveryId, dr.CourierId })
+            .IsUnique();
+
+        modelBuilder.Entity<DeliveryRequest>()
+            .HasOne(dr => dr.Delivery)
+            .WithMany()
+            .HasForeignKey(dr => dr.DeliveryId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<DeliveryRequest>()
+            .HasOne(dr => dr.Courier)
+            .WithMany()
+            .HasForeignKey(dr => dr.CourierId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -361,6 +361,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
             _context.Rentals.Add(rental);
             await _context.SaveChangesAsync();
 
+            int? createdDeliveryId = null;
+            int requestedCouriersCount = 0;
+
             if (isDelivery)
             {
                 var owner = await _context.Users.FindAsync(dto.OwnerId);
@@ -388,13 +391,61 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
                 _context.Deliveries.Add(delivery);
                 await _context.SaveChangesAsync();
+                createdDeliveryId = delivery.DeliveryId;
+
+                // Targeted delivery service requests (1 or more couriers chosen by renter, OR all nearby couriers)
+                List<int> targetCourierIds = new List<int>();
+                if (dto.RequestedCourierIds != null && dto.RequestedCourierIds.Any())
+                {
+                    targetCourierIds = await _context.Users
+                        .Where(u => u.Role == "Courier" && dto.RequestedCourierIds.Contains(u.UserId) && u.UserId != dto.RenterId)
+                        .Select(u => u.UserId)
+                        .Distinct()
+                        .ToListAsync();
+                }
+
+                if (!targetCourierIds.Any())
+                {
+                    // Fallback: send request to all available Courier users
+                    targetCourierIds = await _context.Users
+                        .Where(u => u.Role == "Courier" && u.UserId != dto.RenterId)
+                        .Select(u => u.UserId)
+                        .ToListAsync();
+                }
+
+                foreach (var cid in targetCourierIds)
+                {
+                    _context.DeliveryRequests.Add(new DeliveryRequest
+                    {
+                        DeliveryId = delivery.DeliveryId,
+                        CourierId = cid,
+                        Status = "Pending",
+                        CreatedAt = DateTime.Now
+                    });
+
+                    _context.Notifications.Add(new Notification
+                    {
+                        UserId = cid,
+                        ProductId = product.ProductId,
+                        Title = "New Delivery Request!",
+                        Message = $"{renter?.Username ?? "A renter"} requested you to deliver '{product.Title}' (Rs. {deliveryFee:0}). Pickup: {delivery.PickupAddress} → Dropoff: {delivery.DropoffAddress}.",
+                        Type = "DeliveryRequest",
+                        IsRead = false,
+                        CreatedAt = DateTime.Now
+                    });
+                }
+
+                requestedCouriersCount = targetCourierIds.Count;
+                await _context.SaveChangesAsync();
             }
 
             return Ok(new { 
                 message = "Rental booked successfully!", 
                 rentalId = rental.RentalId,
+                deliveryId = createdDeliveryId,
                 deliveryOption = rental.DeliveryOption,
-                deliveryFee = rental.DeliveryFee
+                deliveryFee = rental.DeliveryFee,
+                requestedCouriersCount
             });
         }
 
@@ -442,11 +493,16 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
             rental.Status = "Cancelled";
 
-            // Cancel any associated delivery
+            // Cancel any associated delivery and destroy pending delivery requests
             var delivery = await _context.Deliveries.FirstOrDefaultAsync(d => d.RentalId == id);
             if (delivery != null && delivery.Status != "Delivered")
             {
                 delivery.Status = "Cancelled";
+                var pendingReqs = await _context.DeliveryRequests
+                    .Where(dr => dr.DeliveryId == delivery.DeliveryId && dr.Status == "Pending")
+                    .ToListAsync();
+                if (pendingReqs.Any())
+                    _context.DeliveryRequests.RemoveRange(pendingReqs);
             }
 
             // Sync Product Status: only set to Available if there are no other active rentals on this product today

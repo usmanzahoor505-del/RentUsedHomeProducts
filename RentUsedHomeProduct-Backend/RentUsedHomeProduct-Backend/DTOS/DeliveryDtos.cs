@@ -5,6 +5,16 @@ namespace RentUsedHomeProduct_Backend.DTOs
         public int CourierId { get; set; }
     }
 
+    public class DeclineDeliveryDto
+    {
+        public int CourierId { get; set; }
+    }
+
+    public class SendDeliveryRequestsDto
+    {
+        public List<int> CourierIds { get; set; } = new List<int>();
+    }
+
     public class UpdateCourierLocationDto
     {
         public double Latitude { get; set; }

@@ -27,7 +27,9 @@
 |---|---|---|---|---|---|
 | **Owner / Customer** | Usman Zahoor | `usman@rentused.pk` | `123456` | `21` | Owns 5 Rawalpindi products |
 | **Renter / Customer** | Suleman Khan | `suleman@rentused.pk` | `123456` | `22` | Has completed ratings, rentals, wishlist |
-| **Delivery Courier** | Shehryar Ali | `shehryar@rentused.pk` | `123456` | *(Courier)* | Motorcycle `RWP-7788`, Rawalpindi |
+| **Delivery Courier #1** | Shehryar Ali | `shehryar@rentused.pk` | `123456` | `23` | Motorcycle `RWP-7788` (Center Rawalpindi) |
+| **Delivery Courier #2** | RiderAli | `riderali@test.com` | `123456` | `20` | Motorcycle `RIP-8899` (Saddar, Rawalpindi) |
+| **Delivery Courier #3** | rider_usman_live | `rider_usman_live@rentused.pk` | `123456` | `24` | Motorcycle `RWP-1122` (Satellite Town, RWP) |
 
 ---
 
@@ -168,11 +170,11 @@
 | `Models/Delivery.cs` | **L6–L77** | `Deliveries` table model (1-to-1 with `Rentals`) storing pickup/dropoff addresses & coords, `PickupOtp`, `DropoffOtp`, `ConditionPhotos`, `CourierLatitude/Longitude`, status lifecycle. |
 | `Controllers/UserController.cs` | **L34–L91** | `Register` returns JWT token + full profile including `role`, `vehicleType`, `vehiclePlate`. |
 | `Controllers/UserController.cs` | **L213–L280** | Courier endpoints: `PUT /api/users/{id}/courier-status` (Online/Offline L213–L231), `PUT /api/users/{id}/location` (GPS update L234–L249), `PUT /api/users/{id}/courier-info` (Profile + Vehicle + GPS L252–L280). |
-| `Controllers/RentalController.cs` | **L363–L390** | When booking uses `"CourierDelivery"`, automatically generates random 4-digit `PickupOtp` & `DropoffOtp` and creates a `Pending` delivery record. |
-| `Controllers/DeliveriesController.cs` | **L24–L95** | `GET /api/deliveries/available`: Lists pending deliveries sorted by Haversine distance from courier's GPS. |
-| `Controllers/DeliveriesController.cs` | **L98–L254** | `GetActiveByCourier` (L98–L176) and `GetById` (L179–L254). |
-| `Controllers/DeliveriesController.cs` | **L256–L331** | `GET /api/deliveries/by-rental/{rentalId}`: Used by Owner/Renter tracking screen (shows Pickup OTP to Owner, Dropoff OTP to Renter). |
-| `Controllers/DeliveriesController.cs` | **L333–L399** | `POST /api/deliveries/{id}/accept`: Assigns courier, sets `Assigned`, sends `"Courier Assigned!"` notification to Owner & Renter. |
+| `migrate_delivery_requests.sql` | **L1–L45** | Created `Delivery_Requests` table (`request_id`, `delivery_id`, `courier_id`, `status`, `created_at`, `responded_at`) & synced GPS coordinates for all 3 Rawalpindi demo couriers. |
+| `Models/DeliveryRequest.cs` | **L6–L35** | `Delivery_Requests` entity model supporting 1-to-many targeted courier requests. |
+| `Controllers/RentalController.cs` | **L364–L452** | When booking uses `"CourierDelivery"`, creates `Delivery` with 4-digit OTPs AND dispatches `Delivery_Requests` + `"New Delivery Request!"` notifications to every selected nearby courier (`RequestedCourierIds`). |
+| `Controllers/DeliveriesController.cs` | **L20–L190** | `GET /api/deliveries/couriers/nearby` (all nearby delivery services sorted by live GPS Haversine distance), `GET /api/deliveries/requests/{courierId}`, and targeted `GET /api/deliveries/available?courierId=...`. |
+| `Controllers/DeliveriesController.cs` | **L460–L750** | `POST /api/deliveries/{id}/send-requests` (send to 1+ additional couriers), `POST /api/deliveries/{id}/decline` (keeps request alive for other couriers), and **First-Accept-Wins `POST /api/deliveries/{id}/accept`** (assigns winner, **destroys requests & unread alerts for all other delivery services**, and notifies Renter + Owner!). |
 | `Controllers/DeliveriesController.cs` | **L402–L452** | `POST /api/deliveries/{id}/pickup`: Validates `PickupOtp`, saves condition photos, sets status `InTransit`, marks Rental `Active`. |
 | `Controllers/DeliveriesController.cs` | **L454–L505** | `POST /api/deliveries/{id}/dropoff`: Validates `DropoffOtp`, marks delivery `Delivered` with timestamp. |
 | `Controllers/DeliveriesController.cs` | **L507–L545** | `POST /api/deliveries/{id}/location`: Updates live `CourierLatitude` & `CourierLongitude`. |

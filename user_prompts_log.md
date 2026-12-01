@@ -1471,6 +1471,37 @@ This document records all prompts and instructions provided by the user in this 
      - Recompiled `index.android.bundle` and rebuilt Android Debug APK (`assembleDebug`).
      - Updated `DEMO_NOTES_NEW_FEATURES.md` and pushed all changes to `origin/main`.
 
+---
+
+### Prompt 72
+- **Timestamp**: 2026-12-01T21:36:50+05:00
+- **Prompt**:
+  ```text
+  now the delivery role flow is not correct you have to that thing of delivery role that when user rent a any product to options one self pick up and delivery services when its select delivery services and show list of all delivery service users with nearby location gps will work on whole app and send request and in delibery screen shows map with live location of its self and recieved request and accept then notification show with rented user with notification if in case the can accept so other user will accept take request by rented if anyone accept so that request will be destroy with other deivery services if rented user sendd one and more request that case handle in that work like loop go for it
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **SQL Server Schema Migration (`migrate_delivery_requests.sql`)**:
+     - Created `Delivery_Requests` table (`request_id`, `delivery_id`, `courier_id`, `status`, `created_at`, `responded_at`) with unique `(delivery_id, courier_id)` constraint and `ON DELETE CASCADE`.
+     - Populated realistic Rawalpindi GPS coordinates and demo password (`123456`) for all 3 demo couriers (`20 RiderAli`, `23 Shehryar Ali`, `24 rider_usman_live`).
+  3. **Backend Multi-Courier Request & First-Accept-Wins Engine (`Models/DeliveryRequest.cs`, `DeliveriesController.cs`, `RentalController.cs`)**:
+     - Added `GET /api/deliveries/couriers/nearby` returning all delivery service users sorted by Online status & live Haversine GPS distance.
+     - Updated `POST /api/rental` (`RequestedCourierIds`) to create targeted `Delivery_Requests` + `"New Delivery Request!"` notifications for 1 or multiple selected couriers.
+     - Added `GET /api/deliveries/requests/{courierId}` and upgraded `GET /api/deliveries/available?courierId=...` to show each courier only requests targeted to them.
+     - Added `POST /api/deliveries/{id}/send-requests` so renters can send requests to 1 or more additional nearby couriers while Pending.
+     - Added `POST /api/deliveries/{id}/decline` so declining removes the request for that courier while keeping it Pending for other requested couriers.
+     - Upgraded `POST /api/deliveries/{id}/accept` with **First-Accept-Wins**: assigns the accepting courier, **immediately destroys (`RemoveRange`) all other couriers' `Delivery_Requests` rows and unread request notifications**, blocks race-accepts from other couriers, and sends `"Delivery Partner Accepted!"` notification to the Renter and `"Courier Assigned!"` to the Owner.
+  4. **Frontend Delivery Role & GPS UX (`BookingScreen.js`, `CourierHomeScreen.js`, `DeliveryTrackingScreen.js`)**:
+     - **`BookingScreen.js`**: Selecting Delivery Services auto-acquires live GPS (`fetchUserCurrentLocation`), displays all nearby delivery partners with km distances, and allows selecting 1 or multiple riders (plus Select All).
+     - **`CourierHomeScreen.js`**: Syncs live GPS on mount, renders own live GPS dot + received request pins on Leaflet map, polls every 10s so accepted/taken requests disappear immediately, and adds `Decline` alongside `Accept`.
+     - **`DeliveryTrackingScreen.js`**: Displays all sent courier request statuses (`Pending`/`Declined`/`Accepted`) while waiting and allows renters to send requests to additional nearby delivery services directly from Tracking.
+  5. **Automated 11-Case End-to-End Loop Verification (`11 PASSED, 0 FAILED`)**:
+     - Verified GPS-sorted nearby courier list, sending to `[20, 23]` (hidden from unrequested `24`), sending extra request to `24`, Courier 20 declining (stays Pending for `23` & `24`), Courier 23 accepting (**`DestroyedOther = 2`**, completely removed for `24`, race-accept blocked, Renter 22 notified), live GPS update synced on tracking API, and complete DB cleanup.
+  6. **Build & Git Sync**:
+     - Recompiled `index.android.bundle` and rebuilt Android Debug APK (`assembleDebug`).
+     - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.
+
+
 
 
 

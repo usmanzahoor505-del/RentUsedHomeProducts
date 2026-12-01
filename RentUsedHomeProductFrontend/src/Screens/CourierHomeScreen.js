@@ -29,11 +29,12 @@ import {
   ShieldCheck,
   ChevronRight,
   Edit3,
+  XCircle,
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
 import api, { API_URL } from "../utils/api";
-import { getCityCoords, requestLocationPermission } from "../utils/locationUtils";
+import { getCityCoords, requestLocationPermission, fetchUserCurrentLocation } from "../utils/locationUtils";
 
 const { width } = Dimensions.get("window");
 
@@ -71,23 +72,42 @@ export default function CourierHomeScreen() {
 
   useEffect(() => {
     initGpsAndFetch();
+    const interval = setInterval(() => {
+      fetchCourierData(courierLat, courierLng, false);
+    }, 10000);
+    return () => clearInterval(interval);
   }, [userCity, userId]);
 
   const initGpsAndFetch = async () => {
+    let activeLat = courierLat;
+    let activeLng = courierLng;
     try {
-      await requestLocationPermission();
-    } catch(e) {}
-    fetchCourierData(courierLat, courierLng);
+      const loc = await fetchUserCurrentLocation(userCity || "Rawalpindi");
+      if (loc && loc.latitude && loc.longitude) {
+        activeLat = loc.latitude;
+        activeLng = loc.longitude;
+        setCourierLat(activeLat);
+        setCourierLng(activeLng);
+        setIsGpsActive(true);
+        if (setContextLat) setContextLat(activeLat);
+        if (setContextLng) setContextLng(activeLng);
+        if (userId) {
+          api.put(`/users/${userId}/location`, { latitude: activeLat, longitude: activeLng }).catch(() => {});
+        }
+      }
+    } catch (e) {}
+    fetchCourierData(activeLat, activeLng, true);
   };
 
-  const fetchCourierData = async (latArg, lngArg) => {
-    setIsLoading(true);
+  const fetchCourierData = async (latArg, lngArg, showSpinner = true) => {
+    if (showSpinner) setIsLoading(true);
     const activeLat = latArg !== undefined ? latArg : courierLat;
     const activeLng = lngArg !== undefined ? lngArg : courierLng;
     try {
-      // 1. Fetch available deliveries near this city / coordinates
+      // 1. Fetch ONLY received delivery requests for this courier (destroyed automatically if another courier accepts!)
+      const courierParam = userId ? `courierId=${userId}&` : "";
       const resAvail = await api.get(
-        `/deliveries/available?lat=${activeLat}&lng=${activeLng}&city=${userCity || "Rawalpindi"}`
+        `/deliveries/available?${courierParam}lat=${activeLat}&lng=${activeLng}&city=${userCity || "Rawalpindi"}`
       );
       setAvailableDeliveries(resAvail.data || []);
 
@@ -100,7 +120,7 @@ export default function CourierHomeScreen() {
     } catch (error) {
       console.error("Failed to load courier data:", error);
     } finally {
-      setIsLoading(false);
+      if (showSpinner) setIsLoading(false);
       setRefreshing(false);
     }
   };
@@ -170,7 +190,7 @@ export default function CourierHomeScreen() {
       });
       Alert.alert(
         "Delivery Accepted! 🚀",
-        "You have been assigned to this delivery. Head to the owner's location for pickup.",
+        res.data?.message || "You have been assigned to this delivery. The renter has been notified and the request has been removed from all other delivery partners.",
         [
           {
             text: "View Active Job",
@@ -181,10 +201,33 @@ export default function CourierHomeScreen() {
       fetchCourierData();
     } catch (error) {
       const msg = error.response?.data?.message || "Failed to accept delivery.";
-      Alert.alert("Could not accept", msg);
+      Alert.alert("Already Taken / Error", msg);
+      fetchCourierData();
     } finally {
       setAcceptingId(null);
     }
+  };
+
+  const handleDeclineDelivery = (deliveryId) => {
+    Alert.alert(
+      "Decline Request?",
+      "Remove this delivery request from your list? Other nearby delivery partners will still be able to accept it.",
+      [
+        { text: "Keep", style: "cancel" },
+        {
+          text: "Decline",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.post(`/deliveries/${deliveryId}/decline`, { courierId: userId });
+              setAvailableDeliveries((prev) => prev.filter((d) => d.deliveryId !== deliveryId));
+            } catch (error) {
+              Alert.alert("Error", error.response?.data?.message || "Failed to decline request.");
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleLogout = () => {
@@ -495,21 +538,40 @@ export default function CourierHomeScreen() {
                   </Text>
                 </View>
 
-                {/* Accept Button */}
-                <TouchableOpacity
-                  style={[styles.acceptBtn, isAccepting && styles.acceptBtnDisabled]}
-                  onPress={() => handleAcceptDelivery(item.deliveryId)}
-                  disabled={isAccepting}
-                >
-                  {isAccepting ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Text style={styles.acceptBtnText}>Accept Delivery (Rs. {item.deliveryFee})</Text>
-                      <ArrowRight size={18} color="#FFFFFF" style={{ marginLeft: 6 }} />
-                    </>
-                  )}
-                </TouchableOpacity>
+                {/* Accept & Decline Buttons */}
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: "#FEF2F2",
+                      borderWidth: 1,
+                      borderColor: "#FECACA",
+                      borderRadius: 12,
+                      paddingHorizontal: 14,
+                      justifyContent: "center",
+                      alignItems: "center",
+                      flexDirection: "row",
+                    }}
+                    onPress={() => handleDeclineDelivery(item.deliveryId)}
+                    disabled={isAccepting}
+                  >
+                    <XCircle size={16} color="#DC2626" style={{ marginRight: 4 }} />
+                    <Text style={{ color: "#DC2626", fontWeight: "700", fontSize: 13 }}>Decline</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.acceptBtn, { flex: 1 }, isAccepting && styles.acceptBtnDisabled]}
+                    onPress={() => handleAcceptDelivery(item.deliveryId)}
+                    disabled={isAccepting}
+                  >
+                    {isAccepting ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Text style={styles.acceptBtnText}>Accept (Rs. {item.deliveryFee})</Text>
+                        <ArrowRight size={18} color="#FFFFFF" style={{ marginLeft: 6 }} />
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
               </View>
             );
           })

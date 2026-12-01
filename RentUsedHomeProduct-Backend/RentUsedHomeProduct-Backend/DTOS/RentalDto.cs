@@ -13,5 +13,6 @@ namespace RentUsedHomeProduct_Backend.DTOs
         public double? DeliveryLat { get; set; }
         public double? DeliveryLng { get; set; }
         public decimal? DeliveryFee { get; set; }
+        public List<int>? RequestedCourierIds { get; set; }
     }
 }

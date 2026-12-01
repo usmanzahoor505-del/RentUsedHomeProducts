@@ -24,10 +24,13 @@ import {
   Package,
   KeyRound,
   ExternalLink,
+  Send,
+  Check,
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
 import api from "../utils/api";
+import { fetchUserCurrentLocation } from "../utils/locationUtils";
 
 const { width } = Dimensions.get("window");
 
@@ -39,16 +42,50 @@ export default function DeliveryTrackingScreen() {
   const [deliveryData, setDeliveryData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [nearbyCouriers, setNearbyCouriers] = useState([]);
+  const [selectedExtraIds, setSelectedExtraIds] = useState([]);
+  const [sendingMore, setSendingMore] = useState(false);
 
   const webViewRef = useRef(null);
 
   useEffect(() => {
     fetchTrackingData();
+    loadNearbyCouriers();
     const interval = setInterval(() => {
       fetchTrackingData(false);
     }, 8000);
     return () => clearInterval(interval);
   }, [id]);
+
+  const loadNearbyCouriers = async () => {
+    try {
+      const loc = await fetchUserCurrentLocation("Rawalpindi");
+      const lat = loc?.latitude || 33.5973;
+      const lng = loc?.longitude || 73.0479;
+      const res = await api.get(`/deliveries/couriers/nearby?lat=${lat}&lng=${lng}`);
+      setNearbyCouriers((res.data || []).filter((c) => c.userId !== userId));
+    } catch (e) {}
+  };
+
+  const handleSendToMoreCouriers = async () => {
+    if (!deliveryData?.deliveryId || selectedExtraIds.length === 0) {
+      Alert.alert("Select Rider", "Choose at least one nearby delivery service first.");
+      return;
+    }
+    try {
+      setSendingMore(true);
+      const res = await api.post(`/deliveries/${deliveryData.deliveryId}/send-requests`, {
+        courierIds: selectedExtraIds,
+      });
+      Alert.alert("Requests Sent!", res.data?.message || "Sent to selected delivery partners.");
+      setSelectedExtraIds([]);
+      fetchTrackingData(false);
+    } catch (err) {
+      Alert.alert("Notice", err.response?.data?.message || "Could not send requests.");
+    } finally {
+      setSendingMore(false);
+    }
+  };
 
   const fetchTrackingData = async (showLoading = true) => {
     if (showLoading) setIsLoading(true);
@@ -253,10 +290,139 @@ export default function DeliveryTrackingScreen() {
           </View>
         ) : (
           <View style={styles.waitingCourierCard}>
-            <ActivityIndicator size="small" color="#9333EA" />
-            <Text style={styles.waitingCourierText}>
-              Searching for nearest available delivery rider...
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+              <ActivityIndicator size="small" color="#9333EA" style={{ marginRight: 8 }} />
+              <Text style={[styles.waitingCourierText, { flex: 1, marginLeft: 0 }]}>
+                Waiting for a delivery partner to accept...
+              </Text>
+            </View>
+
+            {/* Show status of sent courier requests */}
+            {deliveryData.sentRequests && deliveryData.sentRequests.length > 0 && (
+              <View style={{ width: "100%", marginBottom: 10 }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#374151", marginBottom: 6 }}>
+                  Sent Delivery Requests ({deliveryData.sentRequests.length}):
+                </Text>
+                {deliveryData.sentRequests.map((req) => (
+                  <View
+                    key={req.requestId}
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      backgroundColor: "#F9FAFB",
+                      padding: 8,
+                      borderRadius: 10,
+                      marginBottom: 5,
+                      borderWidth: 1,
+                      borderColor: "#E5E7EB",
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: "#111827" }}>
+                      {req.courierName} ({req.vehicleType})
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: "700",
+                        color: req.status === "Declined" ? "#DC2626" : "#D97706",
+                      }}
+                    >
+                      {req.status}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {/* Renter can send request to 1 or more additional nearby delivery partners */}
+            {isRenter && nearbyCouriers.length > 0 && (
+              <View style={{ width: "100%", borderTopWidth: 1, borderTopColor: "#F3F4F6", paddingTop: 10 }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#6D28D9", marginBottom: 6 }}>
+                  Send Request to More Nearby Delivery Services:
+                </Text>
+                {nearbyCouriers.map((c) => {
+                  const alreadyPending = (deliveryData.sentRequests || []).some(
+                    (r) => r.courierId === c.userId && r.status === "Pending"
+                  );
+                  const checked = selectedExtraIds.includes(c.userId);
+                  return (
+                    <TouchableOpacity
+                      key={c.userId}
+                      disabled={alreadyPending}
+                      onPress={() =>
+                        setSelectedExtraIds((prev) =>
+                          prev.includes(c.userId)
+                            ? prev.filter((x) => x !== c.userId)
+                            : [...prev, c.userId]
+                        )
+                      }
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        padding: 8,
+                        borderRadius: 10,
+                        marginBottom: 6,
+                        backgroundColor: checked ? "#FAF5FF" : "#FFFFFF",
+                        borderWidth: 1,
+                        borderColor: checked ? "#9333EA" : "#E5E7EB",
+                        opacity: alreadyPending ? 0.55 : 1,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 5,
+                          borderWidth: 2,
+                          borderColor: checked ? "#9333EA" : "#D1D5DB",
+                          backgroundColor: checked ? "#9333EA" : "#FFFFFF",
+                          justifyContent: "center",
+                          alignItems: "center",
+                          marginRight: 8,
+                        }}
+                      >
+                        {checked && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#111827" }}>
+                          {c.username} • {c.vehicleType}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: "#6B7280" }}>
+                          {c.distanceKm !== null ? `${c.distanceKm} km away` : c.city} {alreadyPending ? "(Already Requested)" : ""}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+                {selectedExtraIds.length > 0 && (
+                  <TouchableOpacity
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: "#9333EA",
+                      paddingVertical: 10,
+                      borderRadius: 10,
+                      marginTop: 4,
+                    }}
+                    onPress={handleSendToMoreCouriers}
+                    disabled={sendingMore}
+                  >
+                    {sendingMore ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Send size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
+                        <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
+                          Send Request to {selectedExtraIds.length} Partner(s)
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
           </View>
         )}
 

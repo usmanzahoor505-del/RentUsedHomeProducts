@@ -9,17 +9,19 @@ import {
   Dimensions,
   Alert,
   Switch,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, Calendar as CalendarIcon, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck, Repeat, Sparkles } from "lucide-react-native";
+import { ArrowLeft, Calendar as CalendarIcon, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck, Repeat, Sparkles, Check, Navigation, Star } from "lucide-react-native";
 import DatePicker from "react-native-date-picker";
 import { format } from "date-fns";
 import { useDateFilter } from "../context/DateFilterContext";
 import { useUser } from "../context/UserContext";
 import axios from "axios";
 import { API_URL } from "../utils/api";
+import { fetchUserCurrentLocation } from "../utils/locationUtils";
 
 const { width } = Dimensions.get("window");
 
@@ -46,9 +48,61 @@ export default function BookingScreen() {
   const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState("");
 
-  // Delivery Option State
+  // Delivery Option & Nearby Couriers State (Live GPS)
   const [deliveryOption, setDeliveryOption] = useState("CourierDelivery"); // "CourierDelivery" or "SelfPickup"
   const [deliveryAddress, setDeliveryAddress] = useState(userCity ? `${userCity}, Pakistan` : "Rawalpindi, Pakistan");
+  const [userGpsLat, setUserGpsLat] = useState(null);
+  const [userGpsLng, setUserGpsLng] = useState(null);
+  const [nearbyCouriers, setNearbyCouriers] = useState([]);
+  const [selectedCourierIds, setSelectedCourierIds] = useState([]);
+  const [loadingCouriers, setLoadingCouriers] = useState(false);
+
+  const loadNearbyCouriersWithGps = async () => {
+    try {
+      setLoadingCouriers(true);
+      const loc = await fetchUserCurrentLocation(userCity || "Rawalpindi");
+      const lat = loc?.latitude || 33.5973;
+      const lng = loc?.longitude || 73.0479;
+      setUserGpsLat(lat);
+      setUserGpsLng(lng);
+      if (loc?.address && (!deliveryAddress || deliveryAddress.endsWith(", Pakistan"))) {
+        setDeliveryAddress(loc.address);
+      }
+      const res = await axios.get(`${API_URL}/deliveries/couriers/nearby?lat=${lat}&lng=${lng}&city=${userCity || "Rawalpindi"}`);
+      const list = (res.data || []).filter((c) => c.userId !== userId);
+      setNearbyCouriers(list);
+      // Pre-select the nearest online courier(s) if none chosen yet
+      if (selectedCourierIds.length === 0 && list.length > 0) {
+        setSelectedCourierIds([list[0].userId]);
+      }
+    } catch (err) {
+      console.warn("Failed fetching nearby couriers:", err?.message);
+    } finally {
+      setLoadingCouriers(false);
+    }
+  };
+
+  React.useEffect(() => {
+    if (deliveryOption === "CourierDelivery") {
+      loadNearbyCouriersWithGps();
+    }
+  }, [deliveryOption, userCity]);
+
+  const toggleCourierSelection = (courierId) => {
+    setSelectedCourierIds((prev) =>
+      prev.includes(courierId)
+        ? prev.filter((cid) => cid !== courierId)
+        : [...prev, courierId]
+    );
+  };
+
+  const selectAllCouriers = () => {
+    if (selectedCourierIds.length === nearbyCouriers.length) {
+      setSelectedCourierIds([]);
+    } else {
+      setSelectedCourierIds(nearbyCouriers.map((c) => c.userId));
+    }
+  };
 
   // Recurring Booking State (e.g., Every Friday + Smart Auto-Fallback to top-rated similar item)
   const [isRecurring, setIsRecurring] = useState(false);
@@ -203,6 +257,14 @@ export default function BookingScreen() {
     try {
       setIsSubmitting(true);
       const isDelivery = deliveryOption === "CourierDelivery";
+      if (isDelivery && nearbyCouriers.length > 0 && selectedCourierIds.length === 0) {
+        Alert.alert(
+          "Select Delivery Partner",
+          "Please select at least one nearby delivery service to send your request to."
+        );
+        setIsSubmitting(false);
+        return;
+      }
       const payload = {
         ProductId: product.productId,
         OwnerId: product.owner?.userId || product.userId || product.ownerId,
@@ -211,7 +273,10 @@ export default function BookingScreen() {
         EndDate: format(getCalculatedEndDate(), 'yyyy-MM-dd'),
         DeliveryOption: deliveryOption,
         DeliveryAddress: isDelivery ? deliveryAddress : null,
+        DeliveryLat: isDelivery ? userGpsLat : null,
+        DeliveryLng: isDelivery ? userGpsLng : null,
         DeliveryFee: isDelivery ? 250 : 0,
+        RequestedCourierIds: isDelivery ? selectedCourierIds : [],
       };
       
       console.log("Sending Payload:", payload);
@@ -395,6 +460,77 @@ export default function BookingScreen() {
                 onChangeText={setDeliveryAddress}
                 placeholderTextColor="#9CA3AF"
               />
+
+              {/* Nearby Delivery Service Users List (Multi-Select 1 or More) */}
+              <View style={styles.courierListHeader}>
+                <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                  <Navigation size={14} color="#9333EA" style={{ marginRight: 6 }} />
+                  <Text style={styles.courierListTitle}>
+                    Nearby Delivery Services ({nearbyCouriers.length})
+                  </Text>
+                </View>
+                {nearbyCouriers.length > 1 && (
+                  <TouchableOpacity onPress={selectAllCouriers}>
+                    <Text style={styles.selectAllText}>
+                      {selectedCourierIds.length === nearbyCouriers.length ? "Clear All" : "Select All"}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <Text style={styles.courierHelperText}>
+                Select 1 or more nearby riders to send your request. The first rider to accept takes the delivery and the request is automatically removed from all other riders!
+              </Text>
+
+              {loadingCouriers ? (
+                <View style={{ paddingVertical: 14, alignItems: "center" }}>
+                  <ActivityIndicator size="small" color="#9333EA" />
+                  <Text style={{ fontSize: 11, color: "#6B7280", marginTop: 4 }}>
+                    Fetching live GPS & nearby delivery riders...
+                  </Text>
+                </View>
+              ) : nearbyCouriers.length === 0 ? (
+                <Text style={{ fontSize: 12, color: "#9CA3AF", fontStyle: "italic", paddingVertical: 8 }}>
+                  No delivery partners registered nearby yet. Your request will broadcast automatically.
+                </Text>
+              ) : (
+                nearbyCouriers.map((c) => {
+                  const isChecked = selectedCourierIds.includes(c.userId);
+                  return (
+                    <TouchableOpacity
+                      key={c.userId}
+                      style={[styles.courierRowCard, isChecked && styles.courierRowCardActive]}
+                      onPress={() => toggleCourierSelection(c.userId)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[styles.courierCheck, isChecked && styles.courierCheckActive]}>
+                        {isChecked && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <Text style={styles.courierName}>{c.username}</Text>
+                          <View
+                            style={[
+                              styles.onlineDot,
+                              { backgroundColor: c.isOnline ? "#10B981" : "#9CA3AF" },
+                            ]}
+                          />
+                          <Text style={{ fontSize: 10, fontWeight: "700", color: c.isOnline ? "#059669" : "#6B7280" }}>
+                            {c.isOnline ? "Online" : "Offline"}
+                          </Text>
+                        </View>
+                        <Text style={styles.courierMeta}>
+                          {c.vehicleType} ({c.vehiclePlate}) • ⭐ {(c.rating || 4.8).toFixed(1)}
+                        </Text>
+                      </View>
+                      <View style={styles.courierDistPill}>
+                        <Text style={styles.courierDistText}>
+                          {c.distanceKm !== null && c.distanceKm !== undefined ? `${c.distanceKm} km` : c.city}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
             </View>
           )}
         </View>
@@ -962,5 +1098,82 @@ const styles = StyleSheet.create({
     color: "#6B21A8",
     marginTop: 2,
     lineHeight: 15,
+  },
+  courierListHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 14,
+    marginBottom: 4,
+  },
+  courierListTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#111827",
+  },
+  selectAllText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#9333EA",
+  },
+  courierHelperText: {
+    fontSize: 11,
+    color: "#6B7280",
+    lineHeight: 16,
+    marginBottom: 10,
+  },
+  courierRowCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1.5,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 8,
+  },
+  courierRowCardActive: {
+    backgroundColor: "#FAF5FF",
+    borderColor: "#9333EA",
+  },
+  courierCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: "#D1D5DB",
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+  },
+  courierCheckActive: {
+    backgroundColor: "#9333EA",
+    borderColor: "#9333EA",
+  },
+  courierName: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#111827",
+  },
+  onlineDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  courierMeta: {
+    fontSize: 11,
+    color: "#6B7280",
+    marginTop: 2,
+  },
+  courierDistPill: {
+    backgroundColor: "#F3E8FF",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  courierDistText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#7C3AED",
   },
 });
