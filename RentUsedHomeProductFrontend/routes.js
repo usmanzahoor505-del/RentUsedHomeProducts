@@ -31,6 +31,7 @@ import CourierHomeScreen from "./src/Screens/CourierHomeScreen";
 import CourierDeliveryScreen from "./src/Screens/CourierDeliveryScreen";
 import DeliveryTrackingScreen from "./src/Screens/DeliveryTrackingScreen";
 import CourierInfoScreen from "./src/Screens/CourierInfoScreen";
+import RecurringBookingsScreen from "./src/Screens/RecurringBookingsScreen";
 
 
 function NativeErrorBoundary() {
@@ -106,6 +107,7 @@ export const router = createMemoryRouter([
       { path: "renter/:id", Component: RenterProfileScreen },
       { path: "wishlist", Component: WishlistScreen },
       { path: "notifications", Component: NotificationsScreen },
+      { path: "recurring-bookings", Component: RecurringBookingsScreen },
 
       { path: "courier-home", Component: CourierHomeScreen },
       { path: "courier-info", Component: CourierInfoScreen },

@@ -25,6 +25,7 @@ import {
   Shield,
   Heart,
   Bell,
+  Repeat,
 } from "lucide-react-native";
 import { useUser } from "../context/UserContext";
 import axios from "axios";
@@ -66,6 +67,7 @@ export default function ProfileScreen() {
   const menuItems = [
     { icon: Package, label: "My Listings", path: "/my-adds", color: "#9333EA" },
     { icon: Package, label: "My Rentals", path: "/my-rentals", color: "#9333EA" },
+    { icon: Repeat, label: "Recurring Schedules", path: "/recurring-bookings", color: "#7C3AED" },
     { icon: Heart, label: "My Wishlist", path: "/wishlist", color: "#DC2626" },
     { icon: Bell, label: "Notifications", path: "/notifications", color: "#7C3AED" },
     { icon: Star, label: "My Reviews", path: "/vendor/" + userId, color: "#CA8A04" },

@@ -1416,6 +1416,36 @@ This document records all prompts and instructions provided by the user in this 
      - Recompiled `index.android.bundle` and assembled Android Debug APK (`BUILD SUCCESSFUL in 42s`).
      - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.
 
+---
+
+### Prompt 70
+- **Timestamp**: 2026-12-01T21:06:32+05:00
+- **Prompt**:
+  ```text
+  now add the objective is that recuring for example the user function is every friday so auto that products will be rented and go request to owner if the coming that product is not availble for rent so that similer item from anoter user with good rating and reviews
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **SQL Server Schema Migration (`migrate_recurring_bookings.sql`)**:
+     - Created `Recurring_Bookings` table (`recurring_id`, `renter_id`, `original_product_id`, `category_id`, `sub_category_id`, `day_of_week`, `frequency`, `duration_days`, `next_occurrence_date`, `total_occurrences`, `completed_occurrences`, `status`, `auto_fallback_enabled`, delivery info).
+     - Added `recurring_id`, `is_fallback_match`, and `fallback_reason` columns to `Rentals`.
+  3. **Backend Recurring Scheduler & Smart Auto-Fallback Engine**:
+     - Created `Models/RecurringBooking.cs`, `DTOS/RecurringBookingDto.cs`, and updated `Models/Rental.cs` & `Data/AppDbContext.cs`.
+     - Created `Services/RecurringBookingProcessor.cs`: checks original product availability for each upcoming scheduled day (e.g., every Friday); if available, sends a Pending booking request to the original owner; if unavailable and `AutoFallbackEnabled = true`, searches similar available items from other owners (same SubCategory / Category / keyword match), ranks by **Best Rating (`AvgRating DESC`) & Most Reviews (`ReviewCount DESC`)**, automatically sends a booking request to that top-rated owner, and notifies both Renter and Owner.
+     - Created and registered `Services/RecurringBookingBackgroundService.cs` in `Program.cs` to auto-dispatch recurring booking requests 2 days in advance.
+     - Created `Controllers/RecurringBookingController.cs` (`POST /api/recurring`, `GET /api/recurring/my/{userId}`, `POST /api/recurring/trigger-next/{id}`, `PUT /api/recurring/status/{id}`, `DELETE /api/recurring/{id}`).
+  4. **Frontend Recurring Schedule UI**:
+     - Added **"Make it Recurring"** card on `BookingScreen.js` (Day-of-Week chips defaulting to `Fri`, Weekly/Bi-Weekly/Monthly frequency, occurrence count, and Smart Auto-Fallback toggle).
+     - Created `RecurringBookingsScreen.js` (registered at `/recurring-bookings` in `routes.js` & linked from `ProfileScreen.js`) showing all schedules, `Original Item` vs `✨ Smart Fallback` occurrence cards, and `Book Next Friday`, `Pause/Resume`, and `Cancel` controls.
+  5. **End-to-End Automated Verification (`8 PASSED, 0 FAILED`)**:
+     - Verified Friday #1 (`2026-12-04`) auto-booked Original Product 28 and advanced `nextOccurrenceDate` to `2026-12-11`.
+     - Blocked Product 28 on Friday #2 (`2026-12-11`) and triggered Friday #2 -> verified Smart Auto-Fallback skipped the 3.1★ sofa and automatically requested the 5.0★ similar sofa from another owner, notifying both Renter and Fallback Owner.
+     - Verified Pause/Cancel transitions and cleaned up all temporary test data.
+  6. **Build & Git Sync**:
+     - Recompiled `index.android.bundle` and rebuilt Android Debug APK (`assembleDebug`).
+     - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.
+
+
 
 
 

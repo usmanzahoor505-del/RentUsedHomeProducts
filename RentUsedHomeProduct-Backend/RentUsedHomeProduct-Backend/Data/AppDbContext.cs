@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<Wishlist> Wishlists { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<Delivery> Deliveries { get; set; }
+    public DbSet<RecurringBooking> RecurringBookings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -92,5 +93,18 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(n => n.ProductId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        // RecurringBooking
+        modelBuilder.Entity<RecurringBooking>()
+            .HasOne(rb => rb.Renter)
+            .WithMany()
+            .HasForeignKey(rb => rb.RenterId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<RecurringBooking>()
+            .HasOne(rb => rb.OriginalProduct)
+            .WithMany()
+            .HasForeignKey(rb => rb.OriginalProductId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

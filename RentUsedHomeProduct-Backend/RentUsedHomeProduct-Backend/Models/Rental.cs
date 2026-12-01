@@ -54,6 +54,15 @@ namespace RentUsedHomeProduct_Backend.Models
         [Column("delivery_fee")]
         public decimal DeliveryFee { get; set; } = 0;
 
+        [Column("recurring_id")]
+        public int? RecurringId { get; set; }
+
+        [Column("is_fallback_match")]
+        public bool IsFallbackMatch { get; set; } = false;
+
+        [Column("fallback_reason")]
+        public string? FallbackReason { get; set; }
+
         // Navigation Properties
         [ForeignKey("ProductId")]
         public Product? Product { get; set; }

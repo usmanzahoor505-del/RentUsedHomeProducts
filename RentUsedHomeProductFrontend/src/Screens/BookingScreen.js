@@ -8,11 +8,12 @@ import {
   TextInput,
   Dimensions,
   Alert,
+  Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, Calendar as CalendarIcon, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck } from "lucide-react-native";
+import { ArrowLeft, Calendar as CalendarIcon, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck, Repeat, Sparkles } from "lucide-react-native";
 import DatePicker from "react-native-date-picker";
 import { format } from "date-fns";
 import { useDateFilter } from "../context/DateFilterContext";
@@ -48,6 +49,23 @@ export default function BookingScreen() {
   // Delivery Option State
   const [deliveryOption, setDeliveryOption] = useState("CourierDelivery"); // "CourierDelivery" or "SelfPickup"
   const [deliveryAddress, setDeliveryAddress] = useState(userCity ? `${userCity}, Pakistan` : "Rawalpindi, Pakistan");
+
+  // Recurring Booking State (e.g., Every Friday + Smart Auto-Fallback to top-rated similar item)
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [recurringDay, setRecurringDay] = useState(5); // Default: 5 = Friday
+  const [recurringFrequency, setRecurringFrequency] = useState("Weekly"); // Weekly | BiWeekly | Monthly
+  const [totalOccurrences, setTotalOccurrences] = useState(4);
+  const [autoFallbackEnabled, setAutoFallbackEnabled] = useState(true);
+
+  const DAY_OPTIONS = [
+    { value: 0, short: "Sun" },
+    { value: 1, short: "Mon" },
+    { value: 2, short: "Tue" },
+    { value: 3, short: "Wed" },
+    { value: 4, short: "Thu" },
+    { value: 5, short: "Fri" },
+    { value: 6, short: "Sat" },
+  ];
 
   React.useEffect(() => {
     const fetchProduct = async () => {
@@ -135,6 +153,49 @@ export default function BookingScreen() {
       console.log("Missing product or userId:", { product: !!product, userId: !!userId });
       return;
     }
+
+    // If Recurring Schedule is ON, create Recurring Booking (with Smart Auto-Fallback if original unavailable!)
+    if (isRecurring) {
+      try {
+        setIsSubmitting(true);
+        const isDelivery = deliveryOption === "CourierDelivery";
+        const recPayload = {
+          RenterId: userId,
+          ProductId: product.productId,
+          DayOfWeek: recurringDay,
+          Frequency: recurringFrequency,
+          DurationDays: numberOfDays,
+          TotalOccurrences: totalOccurrences,
+          FirstOccurrenceDate: format(startDate, "yyyy-MM-dd"),
+          DeliveryOption: deliveryOption,
+          DeliveryAddress: isDelivery ? deliveryAddress : null,
+          DeliveryFee: isDelivery ? 250 : 0,
+          AutoFallbackEnabled: autoFallbackEnabled,
+          ProcessFirstImmediately: true,
+        };
+        const res = await axios.post(`${API_URL}/recurring`, recPayload);
+        const firstOcc = res.data?.firstOccurrence;
+        Alert.alert(
+          firstOcc?.usedFallback
+            ? "✨ Smart Fallback Recurring Booked!"
+            : "🔁 Recurring Schedule Started!",
+          res.data?.message || `Recurring booking created for every ${res.data?.dayName}!`,
+          [
+            {
+              text: "View Recurring Schedules",
+              onPress: () => navigate("/recurring-bookings"),
+            },
+          ]
+        );
+      } catch (error) {
+        console.error("Recurring booking error:", error);
+        Alert.alert("Recurring Failed", error.response?.data?.message || "Could not create recurring schedule.");
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!isAvailable) {
       Alert.alert("Dates Unavailable", availabilityMessage || "The product is already booked for the selected dates. Please pick another date.");
       return;
@@ -338,6 +399,109 @@ export default function BookingScreen() {
           )}
         </View>
 
+        {/* Recurring Booking Schedule Card */}
+        <View style={styles.card}>
+          <View style={styles.recurringHeaderRow}>
+            <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+              <View style={styles.recurringIconBox}>
+                <Repeat size={18} color="#9333EA" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.cardTitle}>Make it Recurring</Text>
+                <Text style={styles.recurringSub}>
+                  Auto-request every Friday (or weekly) for repeat events
+                </Text>
+              </View>
+            </View>
+            <Switch
+              value={isRecurring}
+              onValueChange={setIsRecurring}
+              trackColor={{ false: "#D1D5DB", true: "#C084FC" }}
+              thumbColor={isRecurring ? "#9333EA" : "#F9FAFB"}
+            />
+          </View>
+
+          {isRecurring && (
+            <View style={styles.recurringBody}>
+              {/* Day of Week Picker */}
+              <Text style={styles.recurringFieldLabel}>Repeat Every:</Text>
+              <View style={styles.dayChipRow}>
+                {DAY_OPTIONS.map((d) => {
+                  const active = recurringDay === d.value;
+                  return (
+                    <TouchableOpacity
+                      key={d.value}
+                      style={[styles.dayChip, active && styles.dayChipActive]}
+                      onPress={() => setRecurringDay(d.value)}
+                    >
+                      <Text style={[styles.dayChipText, active && styles.dayChipTextActive]}>
+                        {d.short}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Frequency Picker */}
+              <Text style={styles.recurringFieldLabel}>Frequency:</Text>
+              <View style={styles.freqChipRow}>
+                {["Weekly", "BiWeekly", "Monthly"].map((freq) => {
+                  const active = recurringFrequency === freq;
+                  return (
+                    <TouchableOpacity
+                      key={freq}
+                      style={[styles.freqChip, active && styles.freqChipActive]}
+                      onPress={() => setRecurringFrequency(freq)}
+                    >
+                      <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>
+                        {freq === "BiWeekly" ? "Bi-Weekly" : freq}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Total Occurrences Picker */}
+              <Text style={styles.recurringFieldLabel}>Total Occurrences:</Text>
+              <View style={styles.freqChipRow}>
+                {[2, 4, 6, 8].map((cnt) => {
+                  const active = totalOccurrences === cnt;
+                  return (
+                    <TouchableOpacity
+                      key={cnt}
+                      style={[styles.freqChip, active && styles.freqChipActive]}
+                      onPress={() => setTotalOccurrences(cnt)}
+                    >
+                      <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>
+                        {cnt}x
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Smart Auto-Fallback Toggle */}
+              <View style={styles.fallbackBox}>
+                <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
+                  <Sparkles size={18} color="#7C3AED" style={{ marginRight: 8 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fallbackTitle}>Smart Auto-Fallback (Recommended)</Text>
+                    <Text style={styles.fallbackDesc}>
+                      If this product is unavailable on an upcoming date, automatically request a similar item with the best rating & reviews from another owner.
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={autoFallbackEnabled}
+                  onValueChange={setAutoFallbackEnabled}
+                  trackColor={{ false: "#D1D5DB", true: "#A7F3D0" }}
+                  thumbColor={autoFallbackEnabled ? "#059669" : "#F9FAFB"}
+                />
+              </View>
+            </View>
+          )}
+        </View>
+
         {/* Pricing Summary */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Booking Summary</Text>
@@ -381,20 +545,26 @@ export default function BookingScreen() {
         <TouchableOpacity 
           style={[
             styles.confirmBtn, 
-            (isSubmitting || !isAvailable || isCheckingAvailability) && { opacity: 0.6, backgroundColor: isAvailable ? "#9333EA" : "#EF4444" }
+            (isSubmitting || (!isRecurring && !isAvailable) || isCheckingAvailability) && { opacity: 0.6, backgroundColor: (isRecurring || isAvailable) ? "#9333EA" : "#EF4444" }
           ]}
           onPress={handleBookingSubmit}
-          disabled={isSubmitting || !isAvailable || isCheckingAvailability}
+          disabled={isSubmitting || (!isRecurring && !isAvailable) || isCheckingAvailability}
         >
-          <CreditCard size={20} color="#FFFFFF" style={{ marginRight: 10 }} />
+          {isRecurring ? (
+            <Repeat size={20} color="#FFFFFF" style={{ marginRight: 10 }} />
+          ) : (
+            <CreditCard size={20} color="#FFFFFF" style={{ marginRight: 10 }} />
+          )}
           <Text style={styles.confirmBtnText}>
             {isSubmitting 
               ? "Processing..." 
-              : isCheckingAvailability 
-                ? "Checking Dates..." 
-                : !isAvailable 
-                  ? "Dates Unavailable - Change Dates" 
-                  : "Send Booking Request"}
+              : isRecurring
+                ? (autoFallbackEnabled ? "Start Recurring (Auto-Fallback)" : "Start Recurring Schedule")
+                : isCheckingAvailability 
+                  ? "Checking Dates..." 
+                  : !isAvailable 
+                    ? "Dates Unavailable - Change Dates" 
+                    : "Send Booking Request"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -689,5 +859,108 @@ const styles = StyleSheet.create({
     color: "#111827",
     borderWidth: 1,
     borderColor: "#E5E7EB",
+  },
+  recurringHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  recurringIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#F3E8FF",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  recurringSub: {
+    fontSize: 11,
+    color: "#6B7280",
+    marginTop: 2,
+  },
+  recurringBody: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+  },
+  recurringFieldLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#374151",
+    marginBottom: 8,
+    marginTop: 6,
+  },
+  dayChipRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  dayChip: {
+    paddingVertical: 7,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  dayChipActive: {
+    backgroundColor: "#9333EA",
+    borderColor: "#9333EA",
+  },
+  dayChipText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#374151",
+  },
+  dayChipTextActive: {
+    color: "#FFFFFF",
+  },
+  freqChipRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 8,
+  },
+  freqChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#F3F4F6",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  freqChipActive: {
+    backgroundColor: "#F3E8FF",
+    borderColor: "#9333EA",
+  },
+  freqChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#4B5563",
+  },
+  freqChipTextActive: {
+    color: "#7C3AED",
+  },
+  fallbackBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FAF5FF",
+    borderWidth: 1.5,
+    borderColor: "#E9D5FF",
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 8,
+  },
+  fallbackTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#581C87",
+  },
+  fallbackDesc: {
+    fontSize: 11,
+    color: "#6B21A8",
+    marginTop: 2,
+    lineHeight: 15,
   },
 });

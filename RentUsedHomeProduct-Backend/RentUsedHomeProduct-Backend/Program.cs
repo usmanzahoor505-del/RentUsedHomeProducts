@@ -50,6 +50,8 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+builder.Services.AddHostedService<RentUsedHomeProduct_Backend.Services.RecurringBookingBackgroundService>();
+
 // Ensure wwwroot directory exists for static file serving and uploads
 var webRootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 if (!Directory.Exists(webRootPath))
