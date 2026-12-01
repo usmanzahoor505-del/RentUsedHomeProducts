@@ -1387,6 +1387,36 @@ This document records all prompts and instructions provided by the user in this 
      - Recompiled React Native offline bundle (`index.android.bundle`) and rebuilt Android debug APK (`assembleDebug`).
      - Updated `DEMO_NOTES_NEW_FEATURES.md` with updated exact line ranges and pushed all changes to `origin/main`.
 
+---
+
+### Prompt 69
+- **Timestamp**: 2026-12-01T20:38:59+05:00
+- **Prompt**:
+  ```text
+  now you have to that thing wishlist flow not be correct now so the wishlist work like that if a user search for example a sofa means the sofa is not available at that time its option add this in wishlist if any other sofa will be availbe its comes a notification not add that particular product in wishlist if two availble sofa on that alert will be come of that two sofa
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **SQL Server Schema Migration (`migrate_wishlist_keyword.sql`)**:
+     - Altered `Wishlists.product_id` to `INT NULL` so wishlists are no longer locked to a single product.
+     - Added `search_keyword`, `category_id`, `desired_start_date`, `desired_end_date`, and `city` columns with filtered unique indexes (`UQ_Wishlist_User_Keyword`, `UQ_Wishlist_User_Product_Filtered`).
+  3. **Centralized Keyword Wishlist Matching Engine (`Services/WishlistMatcher.cs`)**:
+     - Matches any available product (Title, Description, Category, SubCategory) against user keyword wishlists (always excluding the product's own owner and honoring desired date ranges).
+     - Sends a **distinct notification per matching available product** (so if 2 sofas become available, the user receives 2 separate alerts — one for each sofa!).
+  4. **Backend Controller Triggers (`WishlistController.cs`, `ProductController.cs`, `RentalController.cs`)**:
+     - Added `POST /api/wishlist/add-keyword`, `GET /api/wishlist/check-keyword/{userId}`, `POST /api/wishlist/check-matches/{userId}`, and upgraded `GET /api/wishlist/my/{userId}` to return `MatchCount` and `MatchingProducts` (every currently available match) alongside syncing missing notifications.
+     - Wired `WishlistMatcher.NotifyMatchingWishlistsForProductAsync` into `ProductController.Create`, `ProductController.Update`, and `RentalController.NotifyWishlistUsersOfAvailability` (triggered on booking cancellation and return confirmation).
+  5. **Frontend UX Upgrade (`HomeScreen.js`, `WishlistScreen.js`, `ProductDetailScreen.js`)**:
+     - **`HomeScreen.js`**: When a searched item (e.g., `"sofa"`) is unavailable for the selected dates, displays an **"Add '{keyword}' to Wishlist"** card right in empty results.
+     - **`WishlistScreen.js`**: Added a top Quick-Add Keyword Alert bar and redesigned cards to display each watched keyword (`"sofa"`), `"X Available Matches Found!"` badge, and tappable cards for **all** matching available products.
+     - **`ProductDetailScreen.js`**: Updated wishlist toggle to pass desired dates and save a generic item-type keyword alert rather than locking to one product ID.
+  6. **End-to-End Automated Verification (`9 PASSED, 0 FAILED`)**:
+     - Verified adding keyword `"recliner"` with 0 available (`ProductId = null`), listing 2 separate recliner sofas (`1032` & `1033`) and confirming User 22 received **2 separate Availability notifications** (`2009` & `2010`) and `MatchCount = 2`, verified cancellation triggering a fresh alert, and cleaned up all temporary test data.
+  7. **Rebuild & Git Sync**:
+     - Recompiled `index.android.bundle` and assembled Android Debug APK (`BUILD SUCCESSFUL in 42s`).
+     - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.
+
+
 
 
 

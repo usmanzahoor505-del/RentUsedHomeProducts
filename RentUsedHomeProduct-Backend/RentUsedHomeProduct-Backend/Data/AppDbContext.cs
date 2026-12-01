@@ -56,9 +56,15 @@ public class AppDbContext : DbContext
             .HasForeignKey(c => c.ParentId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Wishlist
+        // Wishlist (supports keyword/category alerts AND optional product alerts)
         modelBuilder.Entity<Wishlist>()
             .HasIndex(w => new { w.UserId, w.ProductId })
+            .HasFilter("[product_id] IS NOT NULL")
+            .IsUnique();
+
+        modelBuilder.Entity<Wishlist>()
+            .HasIndex(w => new { w.UserId, w.SearchKeyword })
+            .HasFilter("[search_keyword] IS NOT NULL")
             .IsUnique();
 
         modelBuilder.Entity<Wishlist>()
@@ -71,6 +77,7 @@ public class AppDbContext : DbContext
             .HasOne(w => w.Product)
             .WithMany()
             .HasForeignKey(w => w.ProductId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         // Notification

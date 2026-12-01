@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RentUsedHomeProduct_Backend.Data;
 using RentUsedHomeProduct_Backend.DTOs;
 using RentUsedHomeProduct_Backend.Models;
+using RentUsedHomeProduct_Backend.Services;
 
 namespace RentUsedHomeProduct_Backend.Controllers
 {
@@ -485,6 +486,12 @@ namespace RentUsedHomeProduct_Backend.Controllers
             _context.Products.Add(product);
             await _context.SaveChangesAsync();
 
+            // Notify any users whose keyword/category wishlist matches this newly listed available product!
+            if (string.IsNullOrWhiteSpace(product.Status) || product.Status == "Available")
+            {
+                await WishlistMatcher.NotifyMatchingWishlistsForProductAsync(_context, product.ProductId);
+            }
+
             return Ok(new { message = "Product and Attributes saved successfully!", productId = product.ProductId });
         }
 
@@ -711,6 +718,11 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 product.RadiusKm = dto.RadiusKm;
 
             await _context.SaveChangesAsync();
+
+            if (product.Status == "Available")
+            {
+                await WishlistMatcher.NotifyMatchingWishlistsForProductAsync(_context, product.ProductId);
+            }
 
             return Ok(new { message = "Product updated successfully!" });
         }

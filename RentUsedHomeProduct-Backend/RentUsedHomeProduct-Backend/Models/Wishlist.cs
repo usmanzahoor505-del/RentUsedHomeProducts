@@ -13,8 +13,24 @@ namespace RentUsedHomeProduct_Backend.Models
         [Column("user_id")]
         public int UserId { get; set; }
 
+        // Nullable: Keyword/Category wishlists are NOT locked to one particular product
         [Column("product_id")]
-        public int ProductId { get; set; }
+        public int? ProductId { get; set; }
+
+        [Column("search_keyword")]
+        public string? SearchKeyword { get; set; }
+
+        [Column("category_id")]
+        public int? CategoryId { get; set; }
+
+        [Column("desired_start_date")]
+        public DateTime? DesiredStartDate { get; set; }
+
+        [Column("desired_end_date")]
+        public DateTime? DesiredEndDate { get; set; }
+
+        [Column("city")]
+        public string? City { get; set; }
 
         [Column("notify_on_available")]
         public bool NotifyOnAvailable { get; set; } = true;

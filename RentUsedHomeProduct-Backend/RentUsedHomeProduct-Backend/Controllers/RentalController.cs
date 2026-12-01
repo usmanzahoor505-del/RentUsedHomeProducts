@@ -4,6 +4,7 @@ using RentUsedHomeProduct_Backend.Data;
 
 using RentUsedHomeProduct_Backend.DTOs;
 using RentUsedHomeProduct_Backend.Models;
+using RentUsedHomeProduct_Backend.Services;
 
 namespace RentUsedHomeProduct_Backend.Controllers
 {
@@ -714,44 +715,11 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // HELPER: Notify users who have wishlisted this product
+        // HELPER: Notify users whose keyword/category/product wishlist matches this newly available product
         // =====================
         private async Task NotifyWishlistUsersOfAvailability(int productId, string? productTitle)
         {
-            try
-            {
-                var waitingUsers = await _context.Wishlists
-                    .Where(w => w.ProductId == productId && w.NotifyOnAvailable)
-                    .Select(w => w.UserId)
-                    .Distinct()
-                    .ToListAsync();
-
-                if (!waitingUsers.Any())
-                    return;
-
-                var title = "Item Back For Rent!";
-                var message = $"Good news! '{productTitle ?? "An item on your wishlist"}' is now available for rent. Tap to view and book it now!";
-
-                foreach (var userId in waitingUsers)
-                {
-                    _context.Notifications.Add(new Notification
-                    {
-                        UserId = userId,
-                        ProductId = productId,
-                        Title = title,
-                        Message = message,
-                        Type = "Availability",
-                        IsRead = false,
-                        CreatedAt = DateTime.Now
-                    });
-                }
-
-                await _context.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error notifying wishlist users for product {productId}: {ex.Message}");
-            }
+            await WishlistMatcher.NotifyMatchingWishlistsForProductAsync(_context, productId);
         }
     }
 }

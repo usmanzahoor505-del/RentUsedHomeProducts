@@ -18,7 +18,7 @@
 | **`Product_Attribute_Values`** | `id` | `id`, `product_id` (FK->Products), `category_attribute_id` (FK->Category_Attributes), `attribute_name`, `value` |
 | **`Product_Images`** | `image_id` | `image_id`, `product_id` (FK->Products), `image_url`, `is_primary` |
 | **`Rentals`** | `rental_id` | `rental_id`, `product_id`, `owner_id`, `renter_id`, `start_date`, `end_date`, `product_review`, `renter_review`, `owner_review`, `product_rating`, `owner_rating`, `renter_rating`, `total_amount`, `status` (`Pending`/`Active`/`Awaiting_Return`/`Completed`/`Cancelled`), `delivery_option` (`SelfPickup`/`CourierDelivery`), `delivery_fee` |
-| **`Wishlists`** | `wishlist_id` | `wishlist_id`, `user_id`, `product_id`, `notify_on_available`, `created_at` *(UNIQUE on `(user_id, product_id)`)* |
+| **`Wishlists`** | `wishlist_id` | `wishlist_id`, `user_id`, `product_id` *(NULLABLE)*, `search_keyword` *(e.g. `'sofa'`)*, `category_id`, `desired_start_date`, `desired_end_date`, `city`, `notify_on_available`, `created_at` *(Filtered UNIQUE on `(user_id, search_keyword)` & `(user_id, product_id)`)* |
 | **`Notifications`** | `notification_id` | `notification_id`, `user_id`, `product_id`, `title`, `message`, `type` (`Availability`/`Cancellation`/`Delivery`/`System`), `is_read`, `created_at` |
 | **`Deliveries`** | `delivery_id` | `delivery_id`, `rental_id` (1-to-1 FK->Rentals), `courier_id` (FK->Users), `status` (`Pending`/`Assigned`/`InTransit`/`Delivered`/`Cancelled`), `pickup_address`, `pickup_latitude`, `pickup_longitude`, `dropoff_address`, `dropoff_latitude`, `dropoff_longitude`, `distance_km`, `delivery_fee`, `pickup_otp`, `dropoff_otp`, `condition_photos`, `courier_latitude`, `courier_longitude`, `created_at`, `picked_up_at`, `delivered_at` |
 

@@ -81,6 +81,8 @@ export default function ProductDetailScreen() {
       const res = await axios.post(`${API_URL}/wishlist/toggle`, {
         userId: userId,
         productId: parseInt(id),
+        desiredStartDate: hasDatesSelected && startDate ? format(startDate, "yyyy-MM-dd") : null,
+        desiredEndDate: hasDatesSelected && endDate ? format(endDate, "yyyy-MM-dd") : null,
         notifyOnAvailable: true,
       });
       setInWishlist(res.data.inWishlist);

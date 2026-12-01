@@ -129,29 +129,31 @@
 
 ---
 
-## 4. Feature 4: Wishlist & Automatic Back-in-Stock Notifications
+## 4. Feature 4: Keyword / Search-Demand Wishlist & Multi-Match Notifications
 
-**What it does:** Renters can heart/bookmark any product (especially rented/unavailable items). When that product becomes available again (because a rental is **returned** or **cancelled**), the backend automatically creates an in-app Notification (`"Item Back For Rent!"`) for every user who wishlisted it, updating the unread notification bell badge on HomeScreen.
+**What it does:** Instead of locking a wishlist entry to one particular `product_id`, users wishlist a **search keyword / item type** (e.g., `"sofa"`, `"laptop"`, `"drill"`) — either right from `HomeScreen` when their search finds no available items, or via the Quick-Add bar on `WishlistScreen`, or from `ProductDetailScreen`. Whenever **ANY matching product** is newly listed (`POST /api/products`), updated to Available, returned (`ConfirmReturn`), or freed by cancellation (`CancelRental`), every waiting user automatically gets an individual notification for that product. **If 2 available sofas match, the user receives 2 separate alerts (one for each sofa) AND sees both sofas inside `WishlistScreen` ready to rent!**
 
 ### Backend
 | File | Lines | What Was Added |
 |---|---|---|
-| `Models/Wishlist.cs` | **L6–L32** | `Wishlists` table model (`wishlist_id`, `user_id`, `product_id`, `notify_on_available`, `created_at`). Unique index `(UserId, ProductId)` configured in `Data/AppDbContext.cs` **L60–L62**. |
-| `Models/Notification.cs` | **L6–L43** | `Notifications` table model (`notification_id`, `user_id`, `product_id`, `title`, `message`, `type`, `is_read`, `created_at`). |
-| `Controllers/WishlistController.cs` | **L23–L57** | **`Toggle` (`POST /api/wishlist/toggle`):** Adds item if not present (sets `NotifyOnAvailable = true`), removes if already present. |
-| `Controllers/WishlistController.cs` | **L63–L70** | **`Check` (`GET /api/wishlist/check/{userId}/{productId}`):** Returns `{ inWishlist: true/false }`. |
-| `Controllers/WishlistController.cs` | **L76–L122** | **`GetMyWishlist` (`GET /api/wishlist/my/{userId}`):** Returns user's saved items with primary image, status, price, owner. |
-| `Controllers/WishlistController.cs` | **L128–L139** | **`Remove` (`DELETE /api/wishlist/{id}`):** Deletes a wishlist entry by ID. |
-| `Controllers/NotificationController.cs` | **L22–L132** | Full notification CRUD: `GetMyNotifications` (L22–L60), `GetUnreadCount` (L65–L77), `MarkAsRead` (L82–L94), `MarkAllAsRead` (L99–L115), `Delete` (L120–L132). |
-| `Controllers/RentalController.cs` | **L719–L755** | **`NotifyWishlistUsersOfAvailability`:** Queries all distinct `UserId`s in `Wishlists` where `ProductId == productId && NotifyOnAvailable`, inserts `"Item Back For Rent!"` notification for each user. Called automatically in `CancelRental` (L485), `UpdateStatus` (L589), and `ConfirmReturn` (L678). |
+| `migrate_wishlist_keyword.sql` | **L1–L56** | SQL Server migration making `product_id` nullable and adding `search_keyword`, `category_id`, `desired_start_date`, `desired_end_date`, `city`, plus filtered unique indexes. |
+| `Models/Wishlist.cs` | **L6–L47** | Updated `Wishlists` model with nullable `ProductId`, `SearchKeyword`, `CategoryId`, `DesiredStartDate`, `DesiredEndDate`, `City`. |
+| `Services/WishlistMatcher.cs` | **L1–L240** | Core matching & alert engine: `IsProductMatch` (L12–L57: matches Title/Description/Category/SubCategory & excludes owner), `IsProductAvailableForWishlistAsync` (L62–L84: date-aware overlap check), `NotifyMatchingWishlistsForProductAsync` (L91–L160: sends distinct alert per matching product), `FindMatchingAvailableProductsAsync` (L166–L238: returns ALL currently available matches e.g. 2 sofas -> 2 alerts). |
+| `Controllers/WishlistController.cs` | **L22–L104** | **`AddKeyword` (`POST /api/wishlist/add-keyword`):** Saves keyword/category demand wishlist (`ProductId = null`) and triggers alerts for any matching available products. |
+| `Controllers/WishlistController.cs` | **L109–L177** | **`Toggle` (`POST /api/wishlist/toggle`):** Saves generic keyword/SubCategory alert (`ProductId = null`) instead of locking to 1 product. |
+| `Controllers/WishlistController.cs` | **L182–L250** | `CheckKeyword`, `Check`, and `CheckMatches` endpoints. |
+| `Controllers/WishlistController.cs` | **L256–L345** | **`GetMyWishlist` (`GET /api/wishlist/my/{userId}`):** Returns each keyword wishlist item along with **`MatchCount`** and **`MatchingProducts`** (all currently available sofas/items) while syncing individual alerts. |
+| `Controllers/ProductController.cs` | **L489–L493** & **L722–L725** | Triggers `WishlistMatcher.NotifyMatchingWishlistsForProductAsync` automatically whenever a new product is listed or updated to Available. |
+| `Controllers/RentalController.cs` | **L720–L723** | `NotifyWishlistUsersOfAvailability` delegates to `WishlistMatcher.NotifyMatchingWishlistsForProductAsync` on Cancel & Return. |
+| `Controllers/NotificationController.cs` | **L22–L132** | Full notification CRUD: `GetMyNotifications`, `GetUnreadCount`, `MarkAsRead`, `MarkAllAsRead`, `Delete`. |
 
 ### Frontend
 | File | Lines | What Was Added |
 |---|---|---|
-| `src/Screens/ProductDetailScreen.js` | **L65–L95** | `checkWishlistStatus()` and `handleToggleWishlist()` (heart icon at L182 + "Notify Me When Available" footer button at L430–L439). |
-| `src/Screens/WishlistScreen.js` | **L22–L165** | Displays all wishlisted items, shows green Available / amber Rented badge, lets user tap to open product or delete from wishlist. |
-| `src/Screens/NotificationsScreen.js` | **L21–L175** | Lists all notifications (Availability, Cancellation, Delivery), highlights unread items, tap marks as read & navigates to product, plus "Mark All Read" button. |
-| `src/Screens/HomeScreen.js` | **L141–L148** | `fetchUnreadNotifications()` fetches unread count for the header Bell icon badge. |
+| `src/Screens/HomeScreen.js` | **L105–L147** & **L652–L695** | `handleAddSearchToWishlist` + **"Add '{keyword}' to Wishlist"** card inside empty search results when a searched item (e.g. `"sofa"`) is not available for the selected dates. |
+| `src/Screens/WishlistScreen.js` | **L1–L455** | Quick-Add Keyword Alert bar at top + Keyword cards showing `"Looking for: 'sofa'"`, green **`"2 Available Matches Found!"`** badge, and tappable mini-cards for **every** matching available product! |
+| `src/Screens/ProductDetailScreen.js` | **L65–L97** | `handleToggleWishlist()` sends date range & registers generic item-type wishlist alert. |
+| `src/Screens/NotificationsScreen.js` | **L21–L175** | Displays individual alerts for every available matching product (tap marks read & opens that exact product). |
 
 ---
 

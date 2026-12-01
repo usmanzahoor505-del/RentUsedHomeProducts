@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   FlatList,
   Modal,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -99,6 +100,50 @@ export default function HomeScreen() {
   const [searchLocationName, setSearchLocationName] = useState(userCity || initialCoords.name);
   const [isGpsActive, setIsGpsActive] = useState(false);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
+  const [isAddingWishlist, setIsAddingWishlist] = useState(false);
+
+  const handleAddSearchToWishlist = async () => {
+    if (!isLoggedIn || !userId) {
+      Alert.alert("Login Required", "Please log in to add an alert to your wishlist.");
+      navigate("/login");
+      return;
+    }
+
+    const activeCatObj = categories.find((c) => c.id === selectedCategory || c.name === selectedCategory);
+    const keyword = searchQuery.trim() || activeCatObj?.name || "";
+    if (!keyword && !selectedCategory) {
+      Alert.alert("Enter Item Name", "Type the item you want (e.g. 'sofa') in the search bar first.");
+      return;
+    }
+
+    try {
+      setIsAddingWishlist(true);
+      const res = await axios.post(`${API_URL}/wishlist/add-keyword`, {
+        userId: userId,
+        searchKeyword: keyword,
+        categoryId: typeof selectedCategory === "number" ? selectedCategory : null,
+        desiredStartDate: hasDatesSelected && startDate ? format(startDate, "yyyy-MM-dd") : null,
+        desiredEndDate: hasDatesSelected && getEndDate() ? format(getEndDate(), "yyyy-MM-dd") : null,
+        city: userCity && userCity !== "All" && userCity !== "All Cities" ? userCity : null,
+        notifyOnAvailable: true,
+      });
+
+      fetchUnreadNotifications();
+      Alert.alert(
+        "❤️ Wishlist Alert Added",
+        res.data?.message || `Added "${keyword}" to your wishlist! You will be notified whenever any matching item becomes available.`,
+        [
+          { text: "View Wishlist", onPress: () => navigate("/wishlist") },
+          { text: "OK" },
+        ]
+      );
+    } catch (error) {
+      console.error("Add search wishlist error:", error);
+      Alert.alert("Error", error.response?.data?.message || "Could not add item alert to wishlist.");
+    } finally {
+      setIsAddingWishlist(false);
+    }
+  };
 
   // Proactively fetch real-time GPS location of user
   const initializeUserLocation = async (triggerFetch = true) => {
@@ -607,10 +652,40 @@ export default function HomeScreen() {
             ListEmptyComponent={
               <View style={styles.noResults}>
                 <Text style={styles.noResultsText}>
-                  No products available for your selected dates in {(!userCity || userCity === "All") ? "any city" : userCity}.
+                  {searchQuery.trim()
+                    ? `No "${searchQuery.trim()}" available for your selected dates in ${(!userCity || userCity === "All") ? "any city" : userCity}.`
+                    : `No products available for your selected dates in ${(!userCity || userCity === "All") ? "any city" : userCity}.`}
                 </Text>
+
+                {(searchQuery.trim().length > 0 || selectedCategory) && (
+                  <View style={{ width: "100%", backgroundColor: "#FAF5FF", borderWidth: 1.5, borderColor: "#E9D5FF", borderRadius: 16, padding: 16, marginTop: 14, alignItems: "center" }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: "#581C87", textAlign: "center", marginBottom: 4 }}>
+                      Want an instant alert when any matching item is available?
+                    </Text>
+                    <Text style={{ fontSize: 12, color: "#6B21A8", textAlign: "center", marginBottom: 12 }}>
+                      If 1 or more matching "{searchQuery.trim() || categories.find((c) => c.id === selectedCategory || c.name === selectedCategory)?.name}" items become available, you'll receive a notification for each one!
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.openFilterLargeBtn, { paddingVertical: 12, paddingHorizontal: 18, backgroundColor: "#9333EA" }]}
+                      onPress={handleAddSearchToWishlist}
+                      disabled={isAddingWishlist}
+                    >
+                      {isAddingWishlist ? (
+                        <ActivityIndicator color="#FFFFFF" size="small" />
+                      ) : (
+                        <>
+                          <Heart size={18} color="#FFFFFF" fill="#FFFFFF" style={{ marginRight: 8 }} />
+                          <Text style={styles.openFilterBtnText}>
+                            Add "{searchQuery.trim() || categories.find((c) => c.id === selectedCategory || c.name === selectedCategory)?.name}" to Wishlist
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                )}
+
                 <TouchableOpacity
-                  style={[styles.openFilterLargeBtn, { marginTop: 14, paddingVertical: 10, paddingHorizontal: 20, alignSelf: "center" }]}
+                  style={[styles.openFilterLargeBtn, { marginTop: 14, paddingVertical: 10, paddingHorizontal: 20, alignSelf: "center", backgroundColor: "#4B5563" }]}
                   onPress={() => setShowFilterModal(true)}
                 >
                   <Text style={styles.openFilterBtnText}>Change Dates</Text>
