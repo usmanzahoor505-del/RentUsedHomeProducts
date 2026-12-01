@@ -1576,3 +1576,24 @@ This document records all prompts and instructions provided by the user in this 
 - **Action Taken**:
   1. Verified all latest work (including Multi-Item Recurring Function Bundles with Whole-Bundle Switch to Same Top-Rated Owner, Remote Family Pickup/Dropoff, Delivery Role Notifications & GPS Multi-Courier Flow, Recurring Cancel/Settings, Keyword Wishlist, and Advance Booking/Inclusive Days) is committed and pushed to `origin/main` (`https://github.com/usmanzahoor505-del/RentUsedProducts.git`).
   2. Logged prompt and synced final status with GitHub.
+
+---
+
+### Prompt 76
+- **Timestamp**: 2026-12-01T22:59:58+05:00
+- **Prompt**:
+  ```text
+  in booking products screen the the pick up location select with map and drop also from map and in delvery list of services user add ha button of send in each list and also shows its location from user by using gps
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Backend Live User GPS Distance (`DeliveriesController.cs`)**:
+     - Updated `GET /api/deliveries/couriers/nearby` to accept `userLat` & `userLng` alongside pickup `lat` & `lng`, returning both `DistanceFromUserKm` (from the user's live device GPS) and `DistanceKm` (from the selected pickup point) along with each courier's `City`, `Latitude`, and `Longitude`.
+  3. **Booking Screen Map Pickup + Map Dropoff + Per-Rider Send Button + Live GPS Distance (`BookingScreen.js`)**:
+     - Added editable **Pickup Location** input + **`Select on Map`** button (`LocationMapPicker` modal) right above **Dropoff Location** input + **`Select on Map`** button (`LocationMapPicker` modal), showing live GPS coordinates for both and live Pickup → Dropoff Trip Distance (`km`).
+     - Added live device GPS capture (`fetchUserCurrentLocation`) with a **`Refresh GPS`** strip.
+     - Added a dedicated **`Send`** / **`Sent ✓`** button on **each** delivery service user card in the list, displaying each rider's city & live GPS distance from the user (`📍 City • X.X km from you (GPS)`) plus pickup distance when different.
+  4. **Delivery Tracking Screen (`DeliveryTrackingScreen.js`)**:
+     - Upgraded the nearby delivery partners list with a direct **`Send`** / **`Sent ✓`** button on each rider row plus their city & live GPS distance from the user (`X.X km from you (GPS)`).
+  5. **Verified, Built & Pushed**:
+     - Verified live API returning `distanceFromUserKm` & `distanceKm` for all 3 couriers, recompiled `index.android.bundle`, built Android Debug APK (`assembleDebug`), and pushed to `origin/main`.

@@ -19,12 +19,14 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
         // =====================
         // GET ALL NEARBY DELIVERY SERVICE USERS (COURIERS) SORTED BY GPS DISTANCE
-        // GET: api/deliveries/couriers/nearby?lat=33.5973&lng=73.0479&city=Rawalpindi
+        // GET: api/deliveries/couriers/nearby?lat=33.5973&lng=73.0479&userLat=33.5973&userLng=73.0479&city=Rawalpindi
         // =====================
         [HttpGet("couriers/nearby")]
         public async Task<IActionResult> GetNearbyCouriers(
             [FromQuery] double? lat,
             [FromQuery] double? lng,
+            [FromQuery] double? userLat,
+            [FromQuery] double? userLng,
             [FromQuery] string? city)
         {
             var couriers = await _context.Users
@@ -45,10 +47,24 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
             var result = couriers.Select(c =>
             {
+                var fallbackCoords = GetCityFallbackCoords(c.City);
+                double? cLat = c.CurrentLatitude ?? fallbackCoords?.Lat;
+                double? cLng = c.CurrentLongitude ?? fallbackCoords?.Lng;
+
                 double? distKm = null;
-                if (lat.HasValue && lng.HasValue && c.CurrentLatitude.HasValue && c.CurrentLongitude.HasValue)
+                if (lat.HasValue && lng.HasValue && cLat.HasValue && cLng.HasValue)
                 {
-                    distKm = Math.Round(CalculateDistance(lat.Value, lng.Value, c.CurrentLatitude.Value, c.CurrentLongitude.Value), 1);
+                    distKm = Math.Round(CalculateDistance(lat.Value, lng.Value, cLat.Value, cLng.Value), 1);
+                }
+
+                double? distFromUserKm = null;
+                if (userLat.HasValue && userLng.HasValue && cLat.HasValue && cLng.HasValue)
+                {
+                    distFromUserKm = Math.Round(CalculateDistance(userLat.Value, userLng.Value, cLat.Value, cLng.Value), 1);
+                }
+                else
+                {
+                    distFromUserKm = distKm;
                 }
 
                 return new
@@ -63,17 +79,37 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     IsBusy = activeCourierIds.Contains(c.UserId),
                     CompletedDeliveries = completedCounts.ContainsKey(c.UserId) ? completedCounts[c.UserId] : 0,
                     Rating = c.AvgOwnerRating ?? 4.8,
-                    Latitude = c.CurrentLatitude,
-                    Longitude = c.CurrentLongitude,
-                    DistanceKm = distKm
+                    Latitude = cLat,
+                    Longitude = cLng,
+                    DistanceKm = distKm,
+                    DistanceFromUserKm = distFromUserKm
                 };
             })
             .OrderByDescending(c => c.IsOnline)
             .ThenBy(c => c.IsBusy)
-            .ThenBy(c => c.DistanceKm ?? 999999)
+            .ThenBy(c => c.DistanceKm ?? c.DistanceFromUserKm ?? 999999)
             .ToList();
 
             return Ok(result);
+        }
+
+        private static (double Lat, double Lng)? GetCityFallbackCoords(string? city)
+        {
+            return (city ?? "").Trim().ToLowerInvariant() switch
+            {
+                "rawalpindi" => (33.5973, 73.0479),
+                "islamabad" => (33.6844, 73.0479),
+                "lahore" => (31.5204, 74.3587),
+                "karachi" => (24.8607, 67.0011),
+                "peshawar" => (34.0151, 71.5249),
+                "faisalabad" => (31.4504, 73.1350),
+                "multan" => (30.1575, 71.5249),
+                "quetta" => (30.1798, 66.9750),
+                "sialkot" => (32.4945, 74.5229),
+                "gujranwala" => (32.1877, 74.1945),
+                "hyderabad" => (25.3960, 68.3578),
+                _ => (33.5973, 73.0479)
+            };
         }
 
         // =====================

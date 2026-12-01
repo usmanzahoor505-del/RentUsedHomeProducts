@@ -43,8 +43,7 @@ export default function DeliveryTrackingScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState(null);
   const [nearbyCouriers, setNearbyCouriers] = useState([]);
-  const [selectedExtraIds, setSelectedExtraIds] = useState([]);
-  const [sendingMore, setSendingMore] = useState(false);
+  const [sendingCourierId, setSendingCourierId] = useState(null);
 
   const webViewRef = useRef(null);
 
@@ -62,28 +61,24 @@ export default function DeliveryTrackingScreen() {
       const loc = await fetchUserCurrentLocation("Rawalpindi");
       const lat = loc?.latitude || 33.5973;
       const lng = loc?.longitude || 73.0479;
-      const res = await api.get(`/deliveries/couriers/nearby?lat=${lat}&lng=${lng}`);
+      const res = await api.get(`/deliveries/couriers/nearby?lat=${lat}&lng=${lng}&userLat=${lat}&userLng=${lng}`);
       setNearbyCouriers((res.data || []).filter((c) => c.userId !== userId));
     } catch (e) {}
   };
 
-  const handleSendToMoreCouriers = async () => {
-    if (!deliveryData?.deliveryId || selectedExtraIds.length === 0) {
-      Alert.alert("Select Rider", "Choose at least one nearby delivery service first.");
-      return;
-    }
+  const handleSendSingleCourier = async (courier) => {
+    if (!deliveryData?.deliveryId) return;
     try {
-      setSendingMore(true);
+      setSendingCourierId(courier.userId);
       const res = await api.post(`/deliveries/${deliveryData.deliveryId}/send-requests`, {
-        courierIds: selectedExtraIds,
+        courierIds: [courier.userId],
       });
-      Alert.alert("Requests Sent!", res.data?.message || "Sent to selected delivery partners.");
-      setSelectedExtraIds([]);
+      Alert.alert("Request Sent!", res.data?.message || `Delivery request sent to ${courier.username}!`);
       fetchTrackingData(false);
     } catch (err) {
-      Alert.alert("Notice", err.response?.data?.message || "Could not send requests.");
+      Alert.alert("Notice", err.response?.data?.message || "Could not send request.");
     } finally {
-      setSendingMore(false);
+      setSendingCourierId(null);
     }
   };
 
@@ -335,92 +330,72 @@ export default function DeliveryTrackingScreen() {
               </View>
             )}
 
-            {/* Renter can send request to 1 or more additional nearby delivery partners */}
+            {/* Renter can tap Send on each nearby delivery partner row */}
             {isRenter && nearbyCouriers.length > 0 && (
               <View style={{ width: "100%", borderTopWidth: 1, borderTopColor: "#F3F4F6", paddingTop: 10 }}>
                 <Text style={{ fontSize: 12, fontWeight: "700", color: "#6D28D9", marginBottom: 6 }}>
-                  Send Request to More Nearby Delivery Services:
+                  Nearby Delivery Services (Live GPS Distance):
                 </Text>
                 {nearbyCouriers.map((c) => {
                   const alreadyPending = (deliveryData.sentRequests || []).some(
                     (r) => r.courierId === c.userId && r.status === "Pending"
                   );
-                  const checked = selectedExtraIds.includes(c.userId);
+                  const isSendingThis = sendingCourierId === c.userId;
+                  const distVal = c.distanceFromUserKm ?? c.distanceKm;
                   return (
-                    <TouchableOpacity
+                    <View
                       key={c.userId}
-                      disabled={alreadyPending}
-                      onPress={() =>
-                        setSelectedExtraIds((prev) =>
-                          prev.includes(c.userId)
-                            ? prev.filter((x) => x !== c.userId)
-                            : [...prev, c.userId]
-                        )
-                      }
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
-                        padding: 8,
+                        padding: 10,
                         borderRadius: 10,
                         marginBottom: 6,
-                        backgroundColor: checked ? "#FAF5FF" : "#FFFFFF",
+                        backgroundColor: alreadyPending ? "#F0FDF4" : "#FFFFFF",
                         borderWidth: 1,
-                        borderColor: checked ? "#9333EA" : "#E5E7EB",
-                        opacity: alreadyPending ? 0.55 : 1,
+                        borderColor: alreadyPending ? "#A7F3D0" : "#E5E7EB",
                       }}
                     >
-                      <View
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: 5,
-                          borderWidth: 2,
-                          borderColor: checked ? "#9333EA" : "#D1D5DB",
-                          backgroundColor: checked ? "#9333EA" : "#FFFFFF",
-                          justifyContent: "center",
-                          alignItems: "center",
-                          marginRight: 8,
-                        }}
-                      >
-                        {checked && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
-                      </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, marginRight: 8 }}>
                         <Text style={{ fontSize: 12, fontWeight: "700", color: "#111827" }}>
                           {c.username} • {c.vehicleType}
                         </Text>
-                        <Text style={{ fontSize: 11, color: "#6B7280" }}>
-                          {c.distanceKm !== null ? `${c.distanceKm} km away` : c.city} {alreadyPending ? "(Already Requested)" : ""}
+                        <Text style={{ fontSize: 11, color: "#4338CA", fontWeight: "600", marginTop: 2 }}>
+                          📍 {c.city || "Nearby"}
+                          {distVal !== null && distVal !== undefined ? ` • ${distVal} km from you (GPS)` : ""}
                         </Text>
                       </View>
-                    </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={alreadyPending || isSendingThis}
+                        onPress={() => handleSendSingleCourier(c)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: alreadyPending ? "#059669" : "#9333EA",
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 8,
+                          minWidth: 74,
+                        }}
+                      >
+                        {isSendingThis ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : alreadyPending ? (
+                          <>
+                            <Check size={12} color="#FFFFFF" strokeWidth={3} style={{ marginRight: 4 }} />
+                            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 11 }}>Sent ✓</Text>
+                          </>
+                        ) : (
+                          <>
+                            <Send size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
+                            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 11 }}>Send</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
                   );
                 })}
-                {selectedExtraIds.length > 0 && (
-                  <TouchableOpacity
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: "#9333EA",
-                      paddingVertical: 10,
-                      borderRadius: 10,
-                      marginTop: 4,
-                    }}
-                    onPress={handleSendToMoreCouriers}
-                    disabled={sendingMore}
-                  >
-                    {sendingMore ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Send size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
-                          Send Request to {selectedExtraIds.length} Partner(s)
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                )}
               </View>
             )}
           </View>
