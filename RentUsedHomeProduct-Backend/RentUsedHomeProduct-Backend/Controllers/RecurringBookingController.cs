@@ -206,7 +206,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
         [HttpPut("status/{id}")]
         public async Task<IActionResult> UpdateStatus(int id, [FromBody] UpdateRecurringStatusDto dto)
         {
-            var schedule = await _context.RecurringBookings.FindAsync(id);
+            var schedule = await _context.RecurringBookings
+                .Include(rb => rb.Renter)
+                .FirstOrDefaultAsync(rb => rb.RecurringId == id);
             if (schedule == null)
                 return NotFound(new { message = "Recurring schedule not found!" });
 
@@ -215,10 +217,192 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (!allowed.Contains(normalized, StringComparer.OrdinalIgnoreCase))
                 return BadRequest(new { message = "Status must be Active, Paused, or Cancelled." });
 
-            schedule.Status = allowed.First(a => a.Equals(normalized, StringComparison.OrdinalIgnoreCase));
+            var targetStatus = allowed.First(a => a.Equals(normalized, StringComparison.OrdinalIgnoreCase));
+
+            if (targetStatus == "Cancelled")
+            {
+                var cancelledRentalsCount = await CancelScheduleAndUpcomingPendingAsync(
+                    schedule,
+                    dto.CancelUpcomingPending ?? true,
+                    null);
+
+                return Ok(new
+                {
+                    message = $"Recurring schedule stopped! {cancelledRentalsCount} upcoming pending booking(s) also cancelled & dates released.",
+                    status = "Cancelled",
+                    cancelledRentalsCount
+                });
+            }
+
+            schedule.Status = targetStatus;
             await _context.SaveChangesAsync();
 
             return Ok(new { message = $"Recurring schedule updated to {schedule.Status}!", status = schedule.Status });
+        }
+
+        // =====================
+        // CANCEL / STOP RECURRING PROCESS (e.g., Friday function cancelled!)
+        // PUT: api/recurring/cancel/1
+        // =====================
+        [HttpPut("cancel/{id}")]
+        public async Task<IActionResult> CancelRecurring(int id, [FromBody] CancelRecurringDto? dto = null)
+        {
+            var schedule = await _context.RecurringBookings
+                .Include(rb => rb.Renter)
+                .FirstOrDefaultAsync(rb => rb.RecurringId == id);
+
+            if (schedule == null)
+                return NotFound(new { message = "Recurring schedule not found!" });
+
+            if (schedule.Status == "Cancelled")
+                return BadRequest(new { message = "This recurring schedule is already stopped/cancelled!" });
+
+            bool cancelPending = dto?.CancelUpcomingPending ?? true;
+            var cancelledRentalsCount = await CancelScheduleAndUpcomingPendingAsync(schedule, cancelPending, dto?.Reason);
+
+            return Ok(new
+            {
+                message = cancelledRentalsCount > 0
+                    ? $"Recurring schedule stopped! {cancelledRentalsCount} upcoming pending booking(s) cancelled and dates released."
+                    : "Recurring schedule stopped! No future automatic bookings will be sent.",
+                status = "Cancelled",
+                cancelledRentalsCount
+            });
+        }
+
+        // =====================
+        // SKIP NEXT OCCURRENCE (e.g., Only THIS coming Friday's event is cancelled, keep future Fridays!)
+        // POST: api/recurring/skip-next/1
+        // =====================
+        [HttpPost("skip-next/{id}")]
+        public async Task<IActionResult> SkipNextOccurrence(int id)
+        {
+            var schedule = await _context.RecurringBookings.FindAsync(id);
+            if (schedule == null)
+                return NotFound(new { message = "Recurring schedule not found!" });
+
+            if (schedule.Status == "Cancelled" || schedule.Status == "Completed")
+                return BadRequest(new { message = $"Cannot skip an occurrence on a {schedule.Status} schedule." });
+
+            var skippedDate = schedule.NextOccurrenceDate.Date;
+            schedule.NextOccurrenceDate = RecurringBookingProcessor.AdvanceOccurrenceDate(skippedDate, schedule.Frequency);
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = $"Skipped {RecurringBookingProcessor.GetDayName(schedule.DayOfWeek)} ({skippedDate:MMM dd, yyyy}). Next automatic booking will be on {schedule.NextOccurrenceDate:MMM dd, yyyy}.",
+                skippedDate = skippedDate.ToString("yyyy-MM-dd"),
+                nextOccurrenceDate = schedule.NextOccurrenceDate.ToString("yyyy-MM-dd")
+            });
+        }
+
+        // =====================
+        // STOP ALL ACTIVE / PAUSED RECURRING SCHEDULES FROM SETTINGS
+        // PUT: api/recurring/stop-all/22
+        // =====================
+        [HttpPut("stop-all/{userId}")]
+        public async Task<IActionResult> StopAllForUser(int userId)
+        {
+            var activeSchedules = await _context.RecurringBookings
+                .Include(rb => rb.Renter)
+                .Where(rb => rb.RenterId == userId && (rb.Status == "Active" || rb.Status == "Paused"))
+                .ToListAsync();
+
+            if (!activeSchedules.Any())
+                return Ok(new { message = "No active recurring schedules to stop.", stoppedSchedules = 0, cancelledRentals = 0 });
+
+            int totalCancelledRentals = 0;
+            foreach (var schedule in activeSchedules)
+            {
+                totalCancelledRentals += await CancelScheduleAndUpcomingPendingAsync(
+                    schedule,
+                    cancelUpcomingPending: true,
+                    reason: "User stopped all recurring bookings from Settings");
+            }
+
+            return Ok(new
+            {
+                message = $"Stopped {activeSchedules.Count} recurring schedule(s) and cancelled {totalCancelledRentals} upcoming pending booking(s).",
+                stoppedSchedules = activeSchedules.Count,
+                cancelledRentals = totalCancelledRentals
+            });
+        }
+
+        // =====================
+        // HELPER: Stop schedule + cancel upcoming Pending auto-booked rentals + notify owners & wishlists
+        // =====================
+        private async Task<int> CancelScheduleAndUpcomingPendingAsync(
+            RecurringBooking schedule,
+            bool cancelUpcomingPending,
+            string? reason)
+        {
+            schedule.Status = "Cancelled";
+            int cancelledCount = 0;
+            var freedProductIds = new HashSet<int>();
+
+            if (cancelUpcomingPending)
+            {
+                var upcomingPending = await _context.Rentals
+                    .Include(r => r.Product)
+                    .Where(r =>
+                        r.RecurringId == schedule.RecurringId &&
+                        r.Status == "Pending" &&
+                        r.StartDate.Date >= DateTime.Today)
+                    .ToListAsync();
+
+                var renterName = schedule.Renter?.Username ?? "Renter";
+
+                foreach (var rental in upcomingPending)
+                {
+                    rental.Status = "Cancelled";
+                    cancelledCount++;
+
+                    // Cancel linked undelivered courier delivery if any
+                    var delivery = await _context.Deliveries.FirstOrDefaultAsync(d => d.RentalId == rental.RentalId);
+                    if (delivery != null && delivery.Status != "Delivered")
+                    {
+                        delivery.Status = "Cancelled";
+                    }
+
+                    // Restore product status to Available if no other active rental today
+                    var hasOtherActive = await _context.Rentals.AnyAsync(r =>
+                        r.ProductId == rental.ProductId &&
+                        r.RentalId != rental.RentalId &&
+                        r.Status == "Active" &&
+                        r.StartDate.Date <= DateTime.Today &&
+                        r.EndDate.Date >= DateTime.Today);
+
+                    if (rental.Product != null && !hasOtherActive)
+                    {
+                        rental.Product.Status = "Available";
+                        freedProductIds.Add(rental.Product.ProductId);
+                    }
+
+                    // Notify Owner that the recurring booking for this date was cancelled
+                    var prodTitle = rental.Product?.Title ?? "Product";
+                    var reasonSuffix = !string.IsNullOrWhiteSpace(reason) ? $" ({reason})" : "";
+                    _context.Notifications.Add(new Notification
+                    {
+                        UserId = rental.OwnerId,
+                        ProductId = rental.ProductId,
+                        Title = "Recurring Booking Cancelled",
+                        Message = $"{renterName} stopped their recurring schedule and cancelled the booking for '{prodTitle}' on {rental.StartDate:MMM dd}{reasonSuffix}. Dates are now free!",
+                        Type = "Cancellation",
+                        IsRead = false,
+                        CreatedAt = DateTime.Now
+                    });
+                }
+            }
+
+            await _context.SaveChangesAsync();
+
+            // Notify any keyword wishlist users waiting for those freed products
+            foreach (var pid in freedProductIds)
+            {
+                await WishlistMatcher.NotifyMatchingWishlistsForProductAsync(_context, pid);
+            }
+
+            return cancelledCount;
         }
 
         // =====================

@@ -211,13 +211,14 @@
 | `Models/Rental.cs` | **L57–L64** | Added `RecurringId`, `IsFallbackMatch`, `FallbackReason` columns. |
 | `Services/RecurringBookingProcessor.cs` | **L1–L299** | Core engine: `CalculateNextDateForDayOfWeek` (L33–L39), `AdvanceOccurrenceDate` (L44–L52), `ProcessOccurrenceAsync` (L81–L297) — checks original availability first (L121), then runs **Smart Auto-Fallback** ranking similar available products by `SameSubCat -> AvgRating DESC -> ReviewCount DESC` (L133–L185), creates `Pending` rental + delivery, and notifies both Owner & Renter (L248–L271). |
 | `Services/RecurringBookingBackgroundService.cs` | **L1–L50** | Background `HostedService` registered in `Program.cs` (**L53**) that automatically checks due recurring schedules (`NextOccurrenceDate <= Today + 2 days`) every 5 minutes. |
-| `Controllers/RecurringBookingController.cs` | **L1–L245** | REST API: `POST /api/recurring` (Create & process 1st Friday, L26–L92), `GET /api/recurring/my/{userId}` (List schedules + Original/Fallback occurrences, L98–L176), `POST /api/recurring/trigger-next/{id}` (Process next Friday on demand, L182–L206), `PUT /api/recurring/status/{id}` (Pause/Resume/Cancel, L212–L231), `DELETE /api/recurring/{id}` (L237–L249). |
+| `Controllers/RecurringBookingController.cs` | **L1–L420** | REST API: `POST /api/recurring` (Create & process 1st Friday), `GET /api/recurring/my/{userId}` (List schedules + occurrences), `POST /api/recurring/trigger-next/{id}` (Book next Friday), `POST /api/recurring/skip-next/{id}` (Skip single cancelled Friday), `PUT /api/recurring/cancel/{id}` (Stop recurring + auto-cancel upcoming pending bookings + notify owners & wishlists), `PUT /api/recurring/stop-all/{userId}` (Stop ALL from Settings), `PUT /api/recurring/status/{id}`, `DELETE /api/recurring/{id}`. |
 
 ### Frontend
 | File | Lines | What Was Added |
 |---|---|---|
 | `src/Screens/BookingScreen.js` | **L52–L70**, **L156–L196**, **L402–L504** | Interactive **"Make it Recurring"** switch card with Day-of-Week chips (`Sun–Sat`, default `Fri`), Frequency (`Weekly`/`Bi-Weekly`/`Monthly`), Occurrences (`2x–8x`), and **"Smart Auto-Fallback"** switch. |
-| `src/Screens/RecurringBookingsScreen.js` | **L1–L405** | Dedicated Recurring Schedules screen (linked from `ProfileScreen.js` L70 & registered at `/recurring-bookings` in `routes.js` L111) showing every schedule, **`Original Item`** vs **`✨ Smart Fallback`** occurrence badges, fallback reason, and **`Book Next Friday`**, **`Pause/Resume`**, **`Cancel`** buttons. |
+| `src/Screens/RecurringBookingsScreen.js` | **L1–L445** | Dedicated Recurring Schedules screen (linked from `ProfileScreen.js` L70 & `/recurring-bookings`) showing schedules, **`Original Item`** vs **`✨ Smart Fallback`** occurrences, and **`Book Next Friday`**, **`Skip Next`**, **`Pause/Resume`**, and **`Stop & Cancel`** buttons. |
+| `src/Screens/SettingsScreen.js` | **L1–L455** | Dedicated **Settings** screen (linked from `ProfileScreen.js` L75 & `/settings` in `routes.js` L112) with **"Recurring Bookings Control"** center: **`Skip Friday`**, **`Pause/Resume`**, **`Stop`** (auto-cancels upcoming pending Friday bookings), and **`Stop ALL Recurring Processes`** button! |
 
 ---
 

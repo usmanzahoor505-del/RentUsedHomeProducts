@@ -1445,6 +1445,33 @@ This document records all prompts and instructions provided by the user in this 
      - Recompiled `index.android.bundle` and rebuilt Android Debug APK (`assembleDebug`).
      - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.
 
+---
+
+### Prompt 71
+- **Timestamp**: 2026-12-01T21:18:18+05:00
+- **Prompt**:
+  ```text
+  if in that the fucntion on friday will cancel so the user cancel recuring process and stop from setting in that case work like loop go that scenrio also
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Backend Recurring Stop / Skip / Stop-All Controls (`RecurringBookingController.cs`, `RecurringBookingDto.cs`)**:
+     - Added `PUT /api/recurring/cancel/{id}` (`CancelRecurring`) and synchronized `PUT /api/recurring/status/{id}` (`Cancelled`): permanently stops the recurring schedule (`Status = "Cancelled"`), automatically cancels all upcoming `Pending` auto-booked rentals for that schedule (`StartDate >= Today`), cancels linked undelivered deliveries, restores product availability, notifies owners (`"Recurring Booking Cancelled"`), and triggers `WishlistMatcher.NotifyMatchingWishlistsForProductAsync`.
+     - Added `POST /api/recurring/skip-next/{id}` (`SkipNextOccurrence`): skips just the single upcoming Friday when only one week's event is cancelled, advancing `NextOccurrenceDate` to the following week.
+     - Added `PUT /api/recurring/stop-all/{userId}` (`StopAllForUser`): stops ALL active/paused recurring schedules for the user from Settings and cancels all upcoming pending recurring bookings in one click.
+  3. **Frontend Settings Control Center & Skip/Stop Controls (`SettingsScreen.js`, `RecurringBookingsScreen.js`, `ProfileScreen.js`, `routes.js`)**:
+     - Created dedicated `SettingsScreen.js` registered at `/settings` (linked from `ProfileScreen.js` -> `Settings`) with a **"Recurring Bookings Control"** section featuring per-schedule **`Skip {DayName}`**, **`Pause/Resume`**, **`Stop`** (auto-cancels upcoming pending Friday bookings), and **`Stop ALL Recurring Processes`** button.
+     - Added **`Skip Next`** button and enhanced **`Stop & Cancel`** confirmation on `RecurringBookingsScreen.js`.
+  4. **End-to-End Automated 10-Case Loop Verification (`10 PASSED, 0 FAILED`)**:
+     - Verified Friday #1 (`Dec 04`) & Friday #2 (`Dec 11`) auto-booked & hid Product 28 on date filter.
+     - Verified `skip-next` jumped `Dec 18 -> Dec 25` without booking `Dec 18`.
+     - Verified `PUT /api/recurring/cancel/{id}` stopped the schedule, cancelled both upcoming pending Friday bookings (`Fri1 = Cancelled`, `Fri2 = Cancelled`), immediately restored Product 28 on `Dec 04` & `Dec 11` date filters, notified Owner 21, and halted any further `trigger-next` attempts (`HTTP 400`).
+     - Verified `PUT /api/recurring/stop-all/22` stopped 2 active schedules and cancelled both upcoming bookings simultaneously. Cleaned up all temporary test data.
+  5. **Build & Git Sync**:
+     - Recompiled `index.android.bundle` and rebuilt Android Debug APK (`assembleDebug`).
+     - Updated `DEMO_NOTES_NEW_FEATURES.md` and pushed all changes to `origin/main`.
+
+
 
 
 

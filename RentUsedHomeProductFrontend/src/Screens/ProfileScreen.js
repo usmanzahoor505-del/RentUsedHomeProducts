@@ -73,7 +73,7 @@ export default function ProfileScreen() {
     { icon: Star, label: "My Reviews", path: "/vendor/" + userId, color: "#CA8A04" },
 
     { icon: Shield, label: "Trust & Safety", path: "/home", color: "#16A34A" },
-    { icon: Settings, label: "Settings", path: "/home", color: "#4B5563" },
+    { icon: Settings, label: "Settings", path: "/settings", color: "#4B5563" },
   ];
 
   const handleLogout = () => {

@@ -20,5 +20,12 @@ namespace RentUsedHomeProduct_Backend.DTOs
     public class UpdateRecurringStatusDto
     {
         public string Status { get; set; } = "Active"; // Active, Paused, Cancelled
+        public bool? CancelUpcomingPending { get; set; } = true;
+    }
+
+    public class CancelRecurringDto
+    {
+        public bool CancelUpcomingPending { get; set; } = true;
+        public string? Reason { get; set; }
     }
 }

@@ -20,6 +20,7 @@ import {
   Play,
   Pause,
   XCircle,
+  SkipForward,
   Star,
   CheckCircle,
   Clock,
@@ -80,22 +81,55 @@ export default function RecurringBookingsScreen() {
     }
   };
 
+  const handleSkipNext = (schedule) => {
+    Alert.alert(
+      `Skip Next ${schedule.dayName}?`,
+      `If only your ${schedule.nextOccurrenceDate} event is cancelled, skip this ${schedule.dayName} and keep future ${schedule.dayName}s running.`,
+      [
+        { text: "Back", style: "cancel" },
+        {
+          text: `Skip ${schedule.nextOccurrenceDate}`,
+          onPress: async () => {
+            try {
+              setBusyId(schedule.recurringId);
+              const res = await axios.post(`${API_URL}/recurring/skip-next/${schedule.recurringId}`);
+              Alert.alert("Occurrence Skipped", res.data?.message || "Skipped next occurrence.");
+              fetchSchedules();
+            } catch (error) {
+              Alert.alert("Error", error.response?.data?.message || "Failed to skip occurrence.");
+            } finally {
+              setBusyId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleChangeStatus = (schedule, newStatus) => {
-    const title = newStatus === "Cancelled" ? "Cancel Recurring Schedule" : `${newStatus} Schedule`;
+    const title = newStatus === "Cancelled" ? "Stop Recurring Process" : `${newStatus} Schedule`;
     const msg =
       newStatus === "Cancelled"
-        ? "Stop all future automatic bookings for this recurring schedule?"
+        ? `Stop all future automatic ${schedule.dayName} bookings AND cancel any upcoming pending requests for this schedule?`
         : `Set this recurring schedule to ${newStatus}?`;
 
     Alert.alert(title, msg, [
       { text: "Back", style: "cancel" },
       {
-        text: "Confirm",
+        text: newStatus === "Cancelled" ? "Yes, Stop & Cancel" : "Confirm",
         style: newStatus === "Cancelled" ? "destructive" : "default",
         onPress: async () => {
           try {
             setBusyId(schedule.recurringId);
-            await axios.put(`${API_URL}/recurring/status/${schedule.recurringId}`, { status: newStatus });
+            if (newStatus === "Cancelled") {
+              const res = await axios.put(`${API_URL}/recurring/cancel/${schedule.recurringId}`, {
+                cancelUpcomingPending: true,
+                reason: "Recurring event cancelled by user",
+              });
+              Alert.alert("Recurring Stopped", res.data?.message || "Recurring process stopped.");
+            } else {
+              await axios.put(`${API_URL}/recurring/status/${schedule.recurringId}`, { status: newStatus });
+            }
             fetchSchedules();
           } catch (error) {
             Alert.alert("Error", error.response?.data?.message || "Failed to update status.");
@@ -193,6 +227,16 @@ export default function RecurringBookingsScreen() {
                     <Text style={styles.triggerBtnText}>Book Next {item.dayName}</Text>
                   </>
                 )}
+              </TouchableOpacity>
+            )}
+
+            {canTrigger && (
+              <TouchableOpacity
+                style={styles.skipIconBtn}
+                onPress={() => handleSkipNext(item)}
+                disabled={isBusy}
+              >
+                <SkipForward size={14} color="#6D28D9" />
               </TouchableOpacity>
             )}
 
@@ -412,6 +456,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   triggerBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  skipIconBtn: {
+    backgroundColor: "#F5F3FF",
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+    padding: 9,
+    borderRadius: 10,
+  },
   pauseBtn: {
     flexDirection: "row",
     alignItems: "center",
