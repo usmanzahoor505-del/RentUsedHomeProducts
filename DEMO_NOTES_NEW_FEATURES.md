@@ -1,0 +1,223 @@
+# RentUsedHomeProducts — Complete Demo Notes & Exact File/Line Reference
+
+> **Purpose:** Complete guide for Tuesday's project demo showing **every new feature implemented**, **exact file paths**, **start-to-end line numbers**, and a **step-by-step live demo script**.
+
+---
+
+## 0. Pre-Demo Setup & Test Accounts (Run Before Demo)
+
+### Quick Startup Commands
+1. **Start Backend** (in `RentUsedHomeProduct-Backend\RentUsedHomeProduct-Backend`):
+   ```powershell
+   taskkill /F /IM RentUsedHomeProduct-Backend.exe 2>$null
+   dotnet run --launch-profile http
+   ```
+   *(Runs on `http://0.0.0.0:5257` and `http://0.0.0.0:5255`)*
+2. **Connect Android Phone via USB** (so phone reaches PC backend without firewall/Wi-Fi issues):
+   ```powershell
+   adb reverse tcp:5257 tcp:5257
+   adb reverse tcp:8081 tcp:8081
+   ```
+3. **Database Info** (`appsettings.json` Lines 9–11):
+   - **SQL Server:** `DESKTOP-AJME6BG`
+   - **Database:** `RentUsedHomeProducts`
+
+### Ready Demo Accounts (Password for ALL: `123456`)
+| Role | Name | Email | Password | User ID | Extra Info |
+|---|---|---|---|---|---|
+| **Owner / Customer** | Usman Zahoor | `usman@rentused.pk` | `123456` | `21` | Owns 5 Rawalpindi products |
+| **Renter / Customer** | Suleman Khan | `suleman@rentused.pk` | `123456` | `22` | Has completed ratings, rentals, wishlist |
+| **Delivery Courier** | Shehryar Ali | `shehryar@rentused.pk` | `123456` | *(Courier)* | Motorcycle `RWP-7788`, Rawalpindi |
+
+---
+
+## 1. Feature 1: Booking Cancellation Flow (Renter Can Cancel Anytime Before Approval)
+
+**What it does:** If a renter changes their mind after booking, they can cancel from **3 places** (Confirmation screen right after booking, My Rentals list, or Rental Detail screen). Cancelling immediately frees the booked dates, cancels any linked courier delivery, resets the product to `"Available"` (if no other rental is active today), notifies the owner, and notifies wishlist users waiting for that product.
+
+### Backend (`RentUsedHomeProduct-Backend/RentUsedHomeProduct-Backend/`)
+| File | Lines | What Was Added |
+|---|---|---|
+| `Controllers/RentalController.cs` | **L10–L11** | Dual routes `[Route("api/[controller]")]` and `[Route("api/rentals")]` so both `/api/rental/...` and `/api/rentals/...` work. |
+| `Controllers/RentalController.cs` | **L424–L493** | **`CancelRental` (`PUT /api/rental/cancel/{id}`):** Validates rental exists & isn't already Cancelled/Completed (L427–L440) -> sets `rental.Status = "Cancelled"` (L442) -> cancels associated delivery if not delivered (L445–L449) -> checks if any other active rental exists today before restoring `product.Status = "Available"` (L452–L465) -> inserts `"Booking Cancelled"` notification for owner (L468–L479) -> triggers `NotifyWishlistUsersOfAvailability` (L483–L486). |
+| `Controllers/RentalController.cs` | **L498–L590** | **`UpdateStatus` (`PUT /api/rental/status/{id}`):** Synchronized cancellation logic (cancels delivery L535–L543, smart `hasOtherActiveRental` check L553–L564, sends cancellation notification to owner L569–L583). |
+
+### Frontend (`RentUsedHomeProductFrontend/`)
+| File | Lines | What Was Added |
+|---|---|---|
+| `src/Screens/BookingConfirmationScreen.js` | **L1–L47** | Imported `Alert` & `XCircle`, added `isCancelling` state, extended auto-redirect timer from 10s to 60s so user has time to review or cancel. |
+| `src/Screens/BookingConfirmationScreen.js` | **L62–L98** | **`handleCancelBooking`:** Shows confirmation `Alert.alert`, calls `PUT ${API_URL}/rental/cancel/${id}`, shows success popup and navigates to `/home`. |
+| `src/Screens/BookingConfirmationScreen.js` | **L188–L201** | Red **"Cancel Booking Request"** button in `btnGroup` with loading spinner. |
+| `src/Screens/BookingConfirmationScreen.js` | **L401–L420** | Red outline styling (`cancelBtn`, `cancelBtnInner`, `cancelBtnText`). |
+| `src/Screens/MyRentalsScreen.js` | **L79–L96** | Added red badge styling for `"cancelled"` status in `getStatusColor`. |
+| `src/Screens/MyRentalsScreen.js` | **L98–L126** | **`handleCancelBooking(rentalId, productName)`:** Confirmation popup -> calls `PUT ${API_URL}/rental/cancel/${rentalId}` -> refreshes list (`fetchRentals()`). |
+| `src/Screens/MyRentalsScreen.js` | **L185–L206** | Pending rental cards show **"Pending Approval"** + **"Cancel Booking"** button (with `e.stopPropagation()` so tapping cancel doesn't open detail page); cancelled cards show red **"Booking Cancelled"** banner. |
+| `src/Screens/MyRentalsScreen.js` | **L499–L548** | Styles for `pendingActionRow`, `cancelBookingBtn`, `cancelledAction`. |
+| `src/Screens/RentalDetailScreen.js` | **L70–L101** | **`handleCancelBooking`:** Confirmation dialog -> calls `PUT ${API_URL}/rental/cancel/${rental.id}` -> refreshes details (`fetchRental()`). |
+| `src/Screens/RentalDetailScreen.js` | **L126–L143** | Added `"pending"` (orange) and `"cancelled"` (red) colors in `getStatusStyle`. |
+| `src/Screens/RentalDetailScreen.js` | **L245–L267** | Pending notice banner (explaining user can cancel anytime) + Cancelled red alert banner. |
+| `src/Screens/RentalDetailScreen.js` | **L323–L341** | Fixed bottom footer **"Cancel Booking Request"** button when `rental.status === "pending"`. |
+| `src/Screens/RentalDetailScreen.js` | **L644–L662** | Footer cancel button styles (`cancelFooterBtn`, `cancelFooterBtnInner`, `cancelFooterBtnText`). |
+
+---
+
+## 2. Feature 2: Advance Booking, Inclusive Day Count & Date Overlap Logic
+
+**What it does:**
+- **Inclusive Day Count:** Renting **16 Oct to 18 Oct** counts **3 days** (`16, 17, 18` -> `(end - start) + 1`). Renting **15 Oct to 15 Oct** counts **1 day** (single-day rental allowed!).
+- **Overlap Collision Check:** An existing booking `[r.StartDate, r.EndDate]` conflicts with requested `[reqStart, reqEnd]` if and only if:
+  `r.StartDate.Date <= reqEnd && r.EndDate.Date >= reqStart`
+- **Advance Booking:** Even if a product is currently `"Rented"` today (e.g., 16–18 Oct), another user can select **19 Oct onwards** and advance-book it!
+
+### Backend
+| File | Lines | What Was Added |
+|---|---|---|
+| `Controllers/RentalController.cs` | **L226–L264** | **`CheckAvailability` (`GET /api/rental/availability/{productId}?startDate=...&endDate=...`):** Allows `reqStart == reqEnd` (1-day rental, L236), checks inclusive overlap `r.StartDate.Date <= reqEnd && r.EndDate.Date >= reqStart` ignoring `Cancelled` & `Completed` (L241–L248), returns exact `bookedFrom` & `bookedTo` if blocked (L250–L258) or `available: true` for advance booking (L260–L263). |
+| `Controllers/RentalController.cs` | **L270–L289** | **`GetBookedRanges` (`GET /api/rentals/booked-ranges/{productId}`):** Returns all active/pending future booked date ranges for a product. |
+| `Controllers/RentalController.cs` | **L295–L361** | **`Create` (`POST /api/rental`):** Allows 1-day rental (`reqStart > reqEnd`, L302), prevents past dates (L305), runs inclusive overlap check (L327–L338), computes inclusive `totalDays = (reqEnd - reqStart).Days + 1` (L341), calculates `TotalAmount = (PricePerDay * totalDays) + deliveryFee` (L356). |
+| `Controllers/ProductController.cs` | **L26–L55** | **`GetAll` (`GET /api/products?startDate=...&endDate=...`):** Queries `bookedProductIds` overlapping requested date window (L42–L55). |
+| `Controllers/ProductController.cs` | **L117–L131** & **L164–L178** | Dynamically calculates `IsBookedForDates`, `CurrentStatus` (actual DB status today), and effective `Status` (`"Available"` or `"Rented"` for selected dates). |
+| `Controllers/ProductController.cs` | **L271–L301** | **`GetById` (`GET /api/products/{id}`):** Includes `UpcomingBookings` array so frontend knows future reservations. |
+
+### Frontend
+| File | Lines | What Was Added |
+|---|---|---|
+| `src/context/DateFilterContext.js` | **L1–L46** | Global date state (`startDate`, `numberOfDays`, `hasDatesSelected`). `getEndDate()` (L16–L21) uses `endDate.setDate(endDate.getDate() + numberOfDays - 1)` for inclusive days (e.g., 16 Oct + 3 days - 1 = 18 Oct). |
+| `src/Screens/HomeScreen.js` | **L150–L170** | Passes `startDate` & `endDate` query params into `GET /api/products` when date filter is active. |
+| `src/Screens/HomeScreen.js` | **L206–L217** | `handleApplyFilters`: Computes inclusive `end = startDate + days - 1`, updates global context, re-fetches products. |
+| `src/Screens/HomeScreen.js` | **L287–L292** | Smart card badge: Shows green **"Advance Available"** if currently rented today but free on selected future dates, or **"Booked"** if overlapping. |
+| `src/Screens/ProductDetailScreen.js` | **L97–L127** | `checkAvailability()` calls `/api/rental/availability/{id}` whenever dates change. |
+| `src/Screens/ProductDetailScreen.js` | **L149–L166** | `handleBooking()`: Blocks only if `hasDatesSelected && !isAvailableForDates`; allows advance booking otherwise. |
+| `src/Screens/ProductDetailScreen.js` | **L221–L260** | Status banners: Green `"✓ Available for Advance Booking"`, Red `"✗ Already booked for selected dates"`, or Amber `"Currently Rented Out (select future dates)"`. |
+| `src/Screens/ProductDetailScreen.js` | **L425–L454** | Dynamic Footer CTA: Shows **"Notify Me When Available"** (Wishlist) if dates conflict, **"Advance Book Now"** if rented today but free on selected dates, or **"Book Now"**. |
+| `src/Screens/BookingScreen.js` | **L66–L89** | `checkDateAvailability(sDate, nDays)`: Real-time live availability check every time start date or day count changes. |
+| `src/Screens/BookingScreen.js` | **L126–L131** | `getCalculatedEndDate()`: Inclusive end date (`startDate + numberOfDays - 1`). |
+| `src/Screens/BookingScreen.js` | **L380–L400** | Submit button automatically disables & turns **Red ("Dates Unavailable - Change Dates")** on conflict, or **Purple ("Send Booking Request")** when free. |
+
+---
+
+## 3. Feature 3: Interactive Map, Live User GPS, Radius Filter & Haversine Distance
+
+**What it does:** Owners pinpoint exact pickup locations + pickup radius (`2–15 km`) on an interactive Leaflet/OpenStreetMap map. Customers automatically get live GPS coordinates (multi-tier fallback: Android GPS -> Network/Wi-Fi -> `ip-api.com` -> `ipwho.is` -> City coords), see exact km distance on every product card via **Haversine Formula**, filter by radius (`2, 3, 4, 5, 10 km`), and view nearby products as pins on the map. Products are ranked by **Maximum Reviews Descending, then Nearest Distance Ascending**.
+
+### Backend
+| File | Lines | What Was Added |
+|---|---|---|
+| `Models/Product.cs` | **L39–L46** | Added `Latitude`, `Longitude`, and `RadiusKm` columns to `Products`. |
+| `Controllers/ProductController.cs` | **L27–L32** & **L104–L159** | `GetAll` accepts `lat`, `lng`, `radiusKm`. Computes `DistanceKm` using `CalculateHaversineDistance`, filters `DistanceKm <= radiusKm` (L146–L150), and sorts `.OrderByDescending(p => p.ReviewCount).ThenBy(p => p.DistanceKm ?? 999999)` (L153–L156). |
+| `Controllers/ProductController.cs` | **L783–L795** | **`CalculateHaversineDistance(lat1, lon1, lat2, lon2)`:** C# spherical Earth distance formula ($R = 6371\text{ km}$), rounded to 1 decimal. |
+
+### Frontend
+| File | Lines | What Was Added |
+|---|---|---|
+| `src/utils/locationUtils.js` | **L3–L70** | `PAKISTANI_CITIES_COORDS` dictionary (11 cities) + `getCityCoords()`. |
+| `src/utils/locationUtils.js` | **L72–L92** | `requestLocationPermission()`: Requests both `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` for Android 12+ compatibility. |
+| `src/utils/locationUtils.js` | **L95–L148** | `fetchUserCurrentLocation()`: Multi-tier resolver (Permission -> `http://ip-api.com/json` with 3.5s timeout -> `https://ipwho.is/` fallback -> city coordinates fallback). |
+| `src/utils/locationUtils.js` | **L151–L164** | `calculateDistanceKm(lat1, lon1, lat2, lon2)`: JavaScript Haversine formula returning km rounded to 1 decimal. |
+| `src/Components/LocationMapPicker.js` | **L27–L43** | `QUICK_AREAS` Pakistani presets + `RADIUS_OPTIONS = [2, 3, 4, 5, 10, 15]`. |
+| `src/Components/LocationMapPicker.js` | **L91–L130** | `performGpsLocate()`: Native location fetch + sends `SET_CENTER` and `LOCATE_NOW` messages into WebView. |
+| `src/Components/LocationMapPicker.js` | **L133–L339** | Embedded **Leaflet.js** HTML/JS map: Draggable pin marker (L185–L188), purple radius circle `#9333EA` (L191–L197), nearby product circle markers with popups in filter mode (L226–L244), 3-tier HTML5 geolocation `locateUser()` (L247–L316), bidirectional RN<->WebView messaging (L318–L335). |
+| `src/Components/LocationMapPicker.js` | **L342–L400** | `fetchAddress()` (nearest preset + OpenStreetMap Nominatim reverse geocoding) & `handleWebViewMessage()`. |
+| `src/Components/LocationMapPicker.js` | **L404–L475** | Preset selector, radius selector (`SET_RADIUS`), address search via Nominatim, and confirm callback. |
+| `src/Screens/HomeScreen.js` | **L104–L139** | `initializeUserLocation()`: Auto-fetches user GPS on mount and refreshes product distances. |
+| `src/Screens/HomeScreen.js` | **L150–L203** | `fetchProducts()`: Sends `lat`, `lng`, `radiusKm` to backend + client-side `calculateDistanceKm` fallback (L173–L182). |
+| `src/Screens/HomeScreen.js` | **L261–L271** | Client-side sorting: Maximum `reviewCount` descending, then nearest `distanceKm` ascending. |
+| `src/Screens/HomeScreen.js` | **L436–L462** | Nearby Radius chips (`All`, `2 km`, `3 km`, `4 km`, `5 km`, `10 km`) with auto-GPS lock. |
+| `src/Screens/HomeScreen.js` | **L745–L765** | `<LocationMapPicker mode="filter" nearbyProducts={...} />` modal integration. |
+| `src/Screens/AddProductScreen.js` | **L883–L905** | `<LocationMapPicker mode="select" />` for owners to pinpoint listing location & radius when adding a product. |
+
+---
+
+## 4. Feature 4: Wishlist & Automatic Back-in-Stock Notifications
+
+**What it does:** Renters can heart/bookmark any product (especially rented/unavailable items). When that product becomes available again (because a rental is **returned** or **cancelled**), the backend automatically creates an in-app Notification (`"Item Back For Rent!"`) for every user who wishlisted it, updating the unread notification bell badge on HomeScreen.
+
+### Backend
+| File | Lines | What Was Added |
+|---|---|---|
+| `Models/Wishlist.cs` | **L6–L32** | `Wishlists` table model (`wishlist_id`, `user_id`, `product_id`, `notify_on_available`, `created_at`). Unique index `(UserId, ProductId)` configured in `Data/AppDbContext.cs` **L60–L62**. |
+| `Models/Notification.cs` | **L6–L43** | `Notifications` table model (`notification_id`, `user_id`, `product_id`, `title`, `message`, `type`, `is_read`, `created_at`). |
+| `Controllers/WishlistController.cs` | **L23–L57** | **`Toggle` (`POST /api/wishlist/toggle`):** Adds item if not present (sets `NotifyOnAvailable = true`), removes if already present. |
+| `Controllers/WishlistController.cs` | **L63–L70** | **`Check` (`GET /api/wishlist/check/{userId}/{productId}`):** Returns `{ inWishlist: true/false }`. |
+| `Controllers/WishlistController.cs` | **L76–L122** | **`GetMyWishlist` (`GET /api/wishlist/my/{userId}`):** Returns user's saved items with primary image, status, price, owner. |
+| `Controllers/WishlistController.cs` | **L128–L139** | **`Remove` (`DELETE /api/wishlist/{id}`):** Deletes a wishlist entry by ID. |
+| `Controllers/NotificationController.cs` | **L22–L132** | Full notification CRUD: `GetMyNotifications` (L22–L60), `GetUnreadCount` (L65–L77), `MarkAsRead` (L82–L94), `MarkAllAsRead` (L99–L115), `Delete` (L120–L132). |
+| `Controllers/RentalController.cs` | **L719–L755** | **`NotifyWishlistUsersOfAvailability`:** Queries all distinct `UserId`s in `Wishlists` where `ProductId == productId && NotifyOnAvailable`, inserts `"Item Back For Rent!"` notification for each user. Called automatically in `CancelRental` (L485), `UpdateStatus` (L589), and `ConfirmReturn` (L678). |
+
+### Frontend
+| File | Lines | What Was Added |
+|---|---|---|
+| `src/Screens/ProductDetailScreen.js` | **L65–L95** | `checkWishlistStatus()` and `handleToggleWishlist()` (heart icon at L182 + "Notify Me When Available" footer button at L430–L439). |
+| `src/Screens/WishlistScreen.js` | **L22–L165** | Displays all wishlisted items, shows green Available / amber Rented badge, lets user tap to open product or delete from wishlist. |
+| `src/Screens/NotificationsScreen.js` | **L21–L175** | Lists all notifications (Availability, Cancellation, Delivery), highlights unread items, tap marks as read & navigates to product, plus "Mark All Read" button. |
+| `src/Screens/HomeScreen.js` | **L141–L148** | `fetchUnreadNotifications()` fetches unread count for the header Bell icon badge. |
+
+---
+
+## 5. Feature 5: Courier Role, Vehicle Setup, Live GPS Radar & Dual-OTP Delivery
+
+**What it does:** Unified Sign-Up lets users register as **Customer** or **Courier**. New couriers go straight to `CourierInfoScreen` to enter vehicle type, plate number, and lock device GPS. On `CourierHomeScreen`, riders toggle Online/Offline, see pending delivery jobs plotted on a Leaflet radar map sorted by proximity, accept a job, take condition photos, verify **4-digit Pickup OTP** from Owner, stream live GPS while in transit, and verify **4-digit Dropoff OTP** from Renter. Owners & Renters track the rider live on `DeliveryTrackingScreen`.
+
+### Backend
+| File | Lines | What Was Added |
+|---|---|---|
+| `Models/User.cs` | **L39–L58** | Added `Role`, `VehicleType`, `VehiclePlate`, `IsOnline`, `CurrentLatitude`, `CurrentLongitude`, `LastLocationUpdated`. |
+| `Models/Delivery.cs` | **L6–L77** | `Deliveries` table model (1-to-1 with `Rentals`) storing pickup/dropoff addresses & coords, `PickupOtp`, `DropoffOtp`, `ConditionPhotos`, `CourierLatitude/Longitude`, status lifecycle. |
+| `Controllers/UserController.cs` | **L34–L91** | `Register` returns JWT token + full profile including `role`, `vehicleType`, `vehiclePlate`. |
+| `Controllers/UserController.cs` | **L213–L280** | Courier endpoints: `PUT /api/users/{id}/courier-status` (Online/Offline L213–L231), `PUT /api/users/{id}/location` (GPS update L234–L249), `PUT /api/users/{id}/courier-info` (Profile + Vehicle + GPS L252–L280). |
+| `Controllers/RentalController.cs` | **L363–L390** | When booking uses `"CourierDelivery"`, automatically generates random 4-digit `PickupOtp` & `DropoffOtp` and creates a `Pending` delivery record. |
+| `Controllers/DeliveriesController.cs` | **L24–L95** | `GET /api/deliveries/available`: Lists pending deliveries sorted by Haversine distance from courier's GPS. |
+| `Controllers/DeliveriesController.cs` | **L98–L254** | `GetActiveByCourier` (L98–L176) and `GetById` (L179–L254). |
+| `Controllers/DeliveriesController.cs` | **L256–L331** | `GET /api/deliveries/by-rental/{rentalId}`: Used by Owner/Renter tracking screen (shows Pickup OTP to Owner, Dropoff OTP to Renter). |
+| `Controllers/DeliveriesController.cs` | **L333–L399** | `POST /api/deliveries/{id}/accept`: Assigns courier, sets `Assigned`, sends `"Courier Assigned!"` notification to Owner & Renter. |
+| `Controllers/DeliveriesController.cs` | **L402–L452** | `POST /api/deliveries/{id}/pickup`: Validates `PickupOtp`, saves condition photos, sets status `InTransit`, marks Rental `Active`. |
+| `Controllers/DeliveriesController.cs` | **L454–L505** | `POST /api/deliveries/{id}/dropoff`: Validates `DropoffOtp`, marks delivery `Delivered` with timestamp. |
+| `Controllers/DeliveriesController.cs` | **L507–L545** | `POST /api/deliveries/{id}/location`: Updates live `CourierLatitude` & `CourierLongitude`. |
+
+### Frontend
+| File | Lines | What Was Added |
+|---|---|---|
+| `src/Screens/LoginScreen.js` | **L83–L155** | Unified Customer/Courier sign-up & login; routes new Couriers to `/courier-info` and existing Couriers to `/courier-home`. |
+| `src/Screens/CourierInfoScreen.js` | **L1–L818** | Dedicated courier onboarding: personal info, vehicle type selector (Motorcycle/Car/Rickshaw/Pickup), plate input, and live device GPS calibration. |
+| `src/Screens/CourierHomeScreen.js` | **L40–L450** | Courier dashboard: Online toggle, Leaflet radar map with job pins, 1-tap GPS recalibration, job cards sorted by distance, Accept Job button. |
+| `src/Screens/CourierDeliveryScreen.js` | **L36–L350** | Active delivery workflow: Live GPS streaming interval, Google Maps deep link, Pickup OTP + photo capture, Dropoff OTP verification. |
+| `src/Screens/DeliveryTrackingScreen.js` | **L34–L300** | Live tracking map (10s polling) showing Pickup pin, Dropoff pin, and live Rider pin + displays relevant OTP. |
+
+---
+
+## 6. Feature 6: Authentication (BCrypt + JWT), Ratings & Resilient Offline Networking
+
+| File | Lines | What Was Added |
+|---|---|---|
+| `Controllers/UserController.cs` | **L34–L164** | BCrypt password hashing on Register (`BCrypt.Net.BCrypt.HashPassword`), BCrypt verification on Login (`BCrypt.Net.BCrypt.Verify`), and 7-day JWT generation. |
+| `Controllers/RentalController.cs` | **L599–L697** | `RateProduct` (renter rates product & owner, recalculates `Product.AvgRating` & `User.AvgOwnerRating`) and `ConfirmReturn` (owner confirms return, rates renter, recalculates `User.AvgRenterRating`, sets Product `Available`, triggers wishlist notifications). |
+| `src/utils/api.js` | **L1–L73** | Global Axios configuration: `localhost:5257` primary (USB ADB reverse), 5-second timeout (`timeout = 5000`), automatic fallback interceptor switching between USB `localhost:5257` and Wi-Fi IP so loading never hangs. |
+| `src/Components/StarRating.js` | **Full File** | Fractional star rating component (e.g., `4.8 ⭐ (2)`). |
+
+---
+
+## 7. Tuesday Demo Live Walkthrough Script (Step-by-Step, ~10 Mins)
+
+Follow this exact order during your demo so every feature shines without hiccups:
+
+1. **Login as Renter (`suleman@rentused.pk` / `123456`)**
+   - Point out JWT + BCrypt authentication and automatic live GPS detection on HomeScreen.
+2. **Show Map, Live GPS & Radius Search (HomeScreen)**
+   - Point out distance badges (`📍 X.X km away`) and sorting (most reviews first, then nearest).
+   - Tap `5 km` or `10 km` radius chips -> show filtered results.
+   - Open the **Map icon** (`LocationMapPicker`) -> show draggable pin, purple coverage circle, product markers with popups, and search bar.
+3. **Show Wishlist & Product Reviews**
+   - Tap a product (e.g., *Chinyoti Sofa* or *Microwave Oven*) -> show fractional star ratings (`4.8 ⭐`) & customer reviews.
+   - Tap the **Heart icon** -> show `"Added to Wishlist"` toast -> open Wishlist screen to show it saved.
+4. **Show Advance Booking & Inclusive Day Count (16–18 Oct = 3 Days)**
+   - On HomeScreen, open Date Filter -> select a 1-day range (show `1 Day`) and then a 3-day range (e.g., 16 to 18 -> show `3 Days`).
+   - Open a product -> tap **Book Now** -> select **Courier Delivery** or **Self-Pickup** -> submit booking.
+   - **Demonstrate Date Overlap Protection:** Go back and try selecting those exact same dates -> show red **"✗ Already booked for selected dates"** banner & disabled red button. Then pick the **next day** -> show green **"✓ Available for Advance Booking"**!
+5. **Show Booking Cancellation (New Feature!)**
+   - On `BookingConfirmationScreen` (or open **My Rentals** / **Rental Detail**), tap **"Cancel Booking Request"** -> confirm alert -> show status turns red **CANCELLED**.
+   - Re-check those exact dates -> immediately available again!
+6. **Switch to Owner (`usman@rentused.pk` / `123456`)**
+   - Tap the **Notification Bell** -> show the live **"Booking Cancelled"** notification received automatically!
+   - Open **My Ads** -> show Owner dashboard (Listings, Incoming Requests, Active, Returns, History) + Add Product screen with **LocationMapPicker** pin & radius selector.
+7. **Switch to Courier (`shehryar@rentused.pk` / `123456`)**
+   - Show Courier Dashboard with Online toggle, Leaflet job radar map, Vehicle Info screen (`Motorcycle - RWP-7788`), Accept Job, and Dual-OTP handover screen!

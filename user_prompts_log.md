@@ -1342,5 +1342,29 @@ This document records all prompts and instructions provided by the user in this 
      - Successfully assembled Android debug APK via Gradle (`./gradlew assembleDebug` - BUILD SUCCESSFUL in 25s).
   6. Committed and pushed changes to GitHub repository (`origin/main`).
 
+---
+
+### Prompt 67
+- **Timestamp**: 2026-12-01T20:09:28+05:00
+- **Prompt**:
+  ```text
+  you have to now make notes of every new work add tell that where is new is done which file and line by to end line number because tuesday our demo of this project each work make easier that i can do demo after month there is a task without a internet so  make cheats notes of all queries that can use in task and each and every that easier for me
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. Audited all modified and newly implemented backend controllers, database models, and React Native frontend screens to collect 100% verified exact file paths and start-to-end line numbers.
+  3. Created `DEMO_NOTES_NEW_FEATURES.md` in workspace root covering:
+     - Pre-demo offline startup commands and verified test accounts (`usman@rentused.pk`, `suleman@rentused.pk`, `shehryar@rentused.pk`, password `123456`).
+     - Complete feature-by-feature map with exact file paths and line ranges for: Booking Cancellation Flow, Advance Booking & Inclusive Day Count / Date Overlap Logic, Interactive Map / Live GPS / Radius Filter / Haversine Distance, Wishlist & Back-in-Stock Notifications, Courier Role / Vehicle Onboarding / Live Radar / Dual-OTP Handover, and Auth (BCrypt + JWT) / Ratings / Offline Networking.
+     - Step-by-step 10-minute Tuesday demo presentation walkthrough script.
+  4. Created `OFFLINE_TASK_CHEAT_SHEET.md` in workspace root covering:
+     - Complete SQL Server database schema reference (all 10 tables & exact column names).
+     - Copy-pasteable SQL Server queries (joins, inclusive days, date overlap, Haversine SQL distance, ranking by reviews/rating, wishlist & notifications, safe cancellation transaction, BCrypt password reset, delivery OTP inspection, `ALTER TABLE` & safe `DELETE`).
+     - ASP.NET Core (C# + EF Core LINQ) endpoint & query templates + step-by-step checklist for adding new fields during an offline exam/task.
+     - React Native offline templates (Axios CRUD, Alert confirmation, Contexts, Routing, JS Haversine, inclusive dates, search/price/rating/distance filter & sort recipes).
+     - Offline terminal, ADB reverse, and APK rebuild commands + Top 12 Viva Q&A with crisp answers.
+  5. Committed and pushed both notes files and updated log to `origin/main`.
+
+
 
 
