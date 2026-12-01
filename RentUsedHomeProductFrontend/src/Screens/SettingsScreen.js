@@ -256,9 +256,12 @@ export default function SettingsScreen() {
                     <View style={styles.recTopRow}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.recItemTitle} numberOfLines={1}>
-                          {sched.originalProduct?.title || "Product"}
+                          {sched.isBundle && sched.bundleName
+                            ? `📦 ${sched.bundleName}`
+                            : sched.originalProduct?.title || "Product"}
                         </Text>
                         <Text style={styles.recItemMeta}>
+                          {sched.isBundle ? `${sched.itemCount || sched.bundleItems?.length} items • ` : ""}
                           Every {sched.dayName} ({sched.frequency}) • Next: {sched.nextOccurrenceDate}
                         </Text>
                       </View>

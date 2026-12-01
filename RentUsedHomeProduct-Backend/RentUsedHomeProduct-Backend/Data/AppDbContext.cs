@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<Delivery> Deliveries { get; set; }
     public DbSet<DeliveryRequest> DeliveryRequests { get; set; }
     public DbSet<RecurringBooking> RecurringBookings { get; set; }
+    public DbSet<RecurringBookingItem> RecurringBookingItems { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -106,6 +107,19 @@ public class AppDbContext : DbContext
             .HasOne(rb => rb.OriginalProduct)
             .WithMany()
             .HasForeignKey(rb => rb.OriginalProductId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // RecurringBookingItem (1 Recurring Schedule -> Many Function Items)
+        modelBuilder.Entity<RecurringBookingItem>()
+            .HasOne(rbi => rbi.RecurringBooking)
+            .WithMany(rb => rb.Items)
+            .HasForeignKey(rbi => rbi.RecurringId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<RecurringBookingItem>()
+            .HasOne(rbi => rbi.Product)
+            .WithMany()
+            .HasForeignKey(rbi => rbi.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
 
         // DeliveryRequest (1 Delivery -> Many targeted Couriers)

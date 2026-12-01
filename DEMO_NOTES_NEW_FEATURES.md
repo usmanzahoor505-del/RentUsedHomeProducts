@@ -252,3 +252,21 @@ Follow this exact order during your demo so every feature shines without hiccups
    - Open **My Ads** -> show Owner dashboard (Listings, Incoming Requests, Active, Returns, History) + Add Product screen with **LocationMapPicker** pin & radius selector.
 7. **Switch to Courier (`shehryar@rentused.pk` / `123456`)**
    - Show Courier Dashboard with Online toggle, Leaflet job radar map, Vehicle Info screen (`Motorcycle - RWP-7788`), Accept Job, and Dual-OTP handover screen!
+
+
+---
+
+## 9. Multi-Item Recurring Function Bundles — Whole-Bundle Switch to Same Owner (New!)
+
+When a user books multiple items together for a recurring function (e.g., **Sofa + Microwave + Chairs** every Friday) from an Owner, if **even 1 item is missing/unavailable** on an upcoming Friday, the system automatically searches for **another SINGLE owner (same user)** who has **ALL** similar required items available (ranked by best average rating & review count) and switches the **ENTIRE function bundle** to that same owner!
+
+- **SQL Migration**: `RentUsedHomeProduct-Backend/migrate_recurring_bundles.sql`
+  - Created `Recurring_Booking_Items` (`item_id`, `recurring_id`, `product_id`, `category_id`, `sub_category_id`, `title_snapshot`).
+  - Added `bundle_name` & `prefer_same_owner_bundle` to `Recurring_Bookings`, and `occurrence_number` to `Rentals`.
+- **Backend**:
+  - `Models/RecurringBookingItem.cs`, `Models/RecurringBooking.cs` (L61-L78), `Models/Rental.cs` (L66-L67), `Data/AppDbContext.cs` (L21, L111-L122).
+  - `Services/RecurringBookingProcessor.cs` (L130-L435): `FindBestCompleteOwnerAssignment` finds a 1-to-1 distinct matching across all items for each candidate owner; picks the highest-rated single owner who has ALL items available; falls back gracefully per-item only if no single owner has every item.
+  - `Controllers/RecurringBookingController.cs`: Added `GET /api/recurring/owner-products/{ownerId}?excludeProductId=...` (L21-L51), upgraded `POST /api/recurring` (`ProductIds`, `BundleName`, `PreferSameOwnerBundle`) and `GET /api/recurring/my/{userId}` (`bundleItems`, `isBundle`, `itemCount`).
+- **Frontend**:
+  - `BookingScreen.js`: Toggle **Make it Recurring** -> shows owner's other items to bundle (`Function Bundle`) + **All Items from Same Owner** switch.
+  - `RecurringBookingsScreen.js` & `SettingsScreen.js`: Displays `📦 N-Item Function Bundle` pill, bundled items list, and `✨ Whole Bundle → Same Owner` badge on switched occurrences.

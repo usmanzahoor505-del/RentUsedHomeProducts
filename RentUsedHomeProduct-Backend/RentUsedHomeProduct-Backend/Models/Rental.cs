@@ -63,6 +63,9 @@ namespace RentUsedHomeProduct_Backend.Models
         [Column("fallback_reason")]
         public string? FallbackReason { get; set; }
 
+        [Column("occurrence_number")]
+        public int? OccurrenceNumber { get; set; }
+
         // Navigation Properties
         [ForeignKey("ProductId")]
         public Product? Product { get; set; }

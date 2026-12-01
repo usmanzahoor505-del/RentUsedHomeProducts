@@ -25,6 +25,8 @@ import {
   CheckCircle,
   Clock,
   ChevronRight,
+  Package,
+  Users,
 } from "lucide-react-native";
 import axios from "axios";
 import { API_URL, IMAGE_BASE_URL } from "../utils/api";
@@ -67,7 +69,11 @@ export default function RecurringBookingsScreen() {
       const occ = res.data?.occurrence;
       if (occ?.booked) {
         Alert.alert(
-          occ.usedFallback ? "✨ Smart Auto-Fallback Booked!" : "✅ Recurring Request Sent!",
+          occ.switchedWholeBundleToSameOwner
+            ? "✨ Whole Function Bundle Switched!"
+            : occ.usedFallback
+              ? "✨ Smart Auto-Fallback Booked!"
+              : "✅ Recurring Request Sent!",
           occ.message
         );
       } else {
@@ -179,7 +185,9 @@ export default function RecurringBookingsScreen() {
           <View style={{ flex: 1, marginLeft: 12 }}>
             <View style={styles.titleRow}>
               <Text style={styles.productTitle} numberOfLines={1}>
-                {item.originalProduct?.title || "Product"}
+                {item.isBundle && item.bundleName
+                  ? item.bundleName
+                  : item.originalProduct?.title || "Product"}
               </Text>
               <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
                 <Text style={[styles.statusText, { color: st.text }]}>{item.status}</Text>
@@ -199,16 +207,45 @@ export default function RecurringBookingsScreen() {
               <Text style={{ fontWeight: "700", color: "#111827" }}>{item.nextOccurrenceDate}</Text>
             </Text>
 
-            {item.autoFallbackEnabled && (
-              <View style={styles.fallbackBadge}>
-                <Sparkles size={11} color="#6D28D9" style={{ marginRight: 4 }} />
-                <Text style={styles.fallbackBadgeText}>
-                  Smart Fallback ON (Top-Rated Similar Item)
-                </Text>
-              </View>
-            )}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+              {item.isBundle && (
+                <View style={styles.bundlePill}>
+                  <Package size={11} color="#1D4ED8" style={{ marginRight: 4 }} />
+                  <Text style={styles.bundlePillText}>
+                    {item.itemCount || item.bundleItems?.length}-Item Function Bundle
+                  </Text>
+                </View>
+              )}
+
+              {item.autoFallbackEnabled && (
+                <View style={[styles.fallbackBadge, { marginTop: 0 }]}>
+                  <Sparkles size={11} color="#6D28D9" style={{ marginRight: 4 }} />
+                  <Text style={styles.fallbackBadgeText}>
+                    {item.isBundle && item.preferSameOwnerBundle
+                      ? "Same-Owner Whole-Bundle Switch ON"
+                      : "Smart Fallback ON"}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
         </View>
+
+        {/* Bundled Items List */}
+        {item.isBundle && item.bundleItems && item.bundleItems.length > 0 && (
+          <View style={styles.bundleItemsBox}>
+            <Text style={styles.bundleItemsHeading}>Function Bundle Items:</Text>
+            <View style={styles.bundleChipsWrap}>
+              {item.bundleItems.map((bi) => (
+                <View key={bi.itemId || bi.productId} style={styles.bundleItemChip}>
+                  <Text style={styles.bundleItemChipText} numberOfLines={1}>
+                    • {bi.title} (Rs. {bi.pricePerDay}/day)
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         {/* Action Controls */}
         {(isActive || isPaused) && (
@@ -302,7 +339,11 @@ export default function RecurringBookingsScreen() {
                           { color: occ.isFallbackMatch ? "#047857" : "#6D28D9" },
                         ]}
                       >
-                        {occ.isFallbackMatch ? "✨ Smart Fallback" : "Original Item"}
+                        {occ.isFallbackMatch
+                          ? (occ.fallbackReason && occ.fallbackReason.includes("Switched ENTIRE")
+                              ? "✨ Whole Bundle → Same Owner"
+                              : "✨ Smart Fallback")
+                          : "Original Item"}
                       </Text>
                     </View>
                   </View>
@@ -437,6 +478,27 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   fallbackBadgeText: { fontSize: 11, fontWeight: "600", color: "#6D28D9" },
+  bundlePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  bundlePillText: { fontSize: 11, fontWeight: "700", color: "#1D4ED8" },
+  bundleItemsBox: {
+    marginTop: 10,
+    backgroundColor: "#F9FAFB",
+    borderRadius: 10,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  bundleItemsHeading: { fontSize: 11, fontWeight: "700", color: "#4B5563", marginBottom: 4 },
+  bundleChipsWrap: { gap: 3 },
+  bundleItemChip: { paddingVertical: 1 },
+  bundleItemChipText: { fontSize: 11, color: "#374151", fontWeight: "600" },
   controlsRow: {
     flexDirection: "row",
     alignItems: "center",

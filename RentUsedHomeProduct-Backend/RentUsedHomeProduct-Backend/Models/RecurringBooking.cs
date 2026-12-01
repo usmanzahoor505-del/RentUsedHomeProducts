@@ -58,6 +58,14 @@ namespace RentUsedHomeProduct_Backend.Models
         [Column("auto_fallback_enabled")]
         public bool AutoFallbackEnabled { get; set; } = true;
 
+        [Column("bundle_name")]
+        public string? BundleName { get; set; }
+
+        // If true & multiple items are bundled for a function: when even 1 item is unavailable from the original owner,
+        // automatically switch ALL items for that function to another SINGLE owner who has all similar items available!
+        [Column("prefer_same_owner_bundle")]
+        public bool PreferSameOwnerBundle { get; set; } = true;
+
         [Column("created_at")]
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
@@ -67,5 +75,7 @@ namespace RentUsedHomeProduct_Backend.Models
 
         [ForeignKey("OriginalProductId")]
         public Product? OriginalProduct { get; set; }
+
+        public List<RecurringBookingItem> Items { get; set; } = new();
     }
 }

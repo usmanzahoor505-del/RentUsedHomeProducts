@@ -19,7 +19,40 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // CREATE RECURRING SCHEDULE (e.g. Every Friday) + AUTO-BOOK FIRST OCCURRENCE
+        // GET OTHER PRODUCTS BY THE SAME OWNER (For Multi-Item Recurring Function Bundles)
+        // GET: api/recurring/owner-products/21?excludeProductId=28
+        // =====================
+        [HttpGet("owner-products/{ownerId}")]
+        public async Task<IActionResult> GetOwnerProductsForBundle(int ownerId, [FromQuery] int? excludeProductId = null)
+        {
+            var products = await _context.Products
+                .Where(p => p.UserId == ownerId &&
+                            (p.Status == "Available" || p.Status == "Rented") &&
+                            (!excludeProductId.HasValue || p.ProductId != excludeProductId.Value))
+                .Include(p => p.Category)
+                .Include(p => p.SubCategory)
+                .Include(p => p.ProductImages)
+                .OrderByDescending(p => p.AvgRating)
+                .Select(p => new
+                {
+                    p.ProductId,
+                    p.Title,
+                    p.PricePerDay,
+                    p.AvgRating,
+                    p.Status,
+                    CategoryName = p.Category != null ? p.Category.CategoryName : null,
+                    SubCategoryName = p.SubCategory != null ? p.SubCategory.CategoryName : null,
+                    PrimaryImage = p.ProductImages
+                        .Where(i => i.IsPrimary).Select(i => i.ImageUrl).FirstOrDefault()
+                        ?? p.ProductImages.Select(i => i.ImageUrl).FirstOrDefault()
+                })
+                .ToListAsync();
+
+            return Ok(products);
+        }
+
+        // =====================
+        // CREATE RECURRING SCHEDULE (Single Item OR Multi-Item Function Bundle, e.g. Every Friday) + AUTO-BOOK FIRST OCCURRENCE
         // POST: api/recurring
         // =====================
         [HttpPost]
@@ -29,12 +62,39 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (renter == null)
                 return NotFound(new { message = "Renter not found!" });
 
-            var product = await _context.Products.FindAsync(dto.ProductId);
-            if (product == null)
+            // Build deduplicated ordered list of all products requested for this recurring event/function
+            var requestedIds = new List<int>();
+            if (dto.ProductId > 0)
+                requestedIds.Add(dto.ProductId);
+            if (dto.ProductIds != null)
+            {
+                foreach (var pid in dto.ProductIds)
+                {
+                    if (pid > 0 && !requestedIds.Contains(pid))
+                        requestedIds.Add(pid);
+                }
+            }
+
+            if (requestedIds.Count == 0)
+                return BadRequest(new { message = "At least one product must be selected." });
+
+            var loadedProducts = await _context.Products
+                .Where(p => requestedIds.Contains(p.ProductId))
+                .ToListAsync();
+
+            var orderedProducts = requestedIds
+                .Select(id => loadedProducts.FirstOrDefault(p => p.ProductId == id))
+                .Where(p => p != null)
+                .Cast<Product>()
+                .ToList();
+
+            if (orderedProducts.Count == 0)
                 return NotFound(new { message = "Product not found!" });
 
-            if (product.UserId == dto.RenterId)
+            if (orderedProducts.Any(p => p.UserId == dto.RenterId))
                 return BadRequest(new { message = "You cannot create a recurring booking for your own product!" });
+
+            var product = orderedProducts[0];
 
             if (dto.DayOfWeek < 0 || dto.DayOfWeek > 6)
                 return BadRequest(new { message = "DayOfWeek must be between 0 (Sunday) and 6 (Saturday)." });
@@ -50,6 +110,10 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
             var isDelivery = dto.DeliveryOption == "CourierDelivery";
             var deliveryFee = isDelivery ? (dto.DeliveryFee ?? 250m) : 0m;
+            var isBundle = orderedProducts.Count > 1;
+            var bundleName = !string.IsNullOrWhiteSpace(dto.BundleName)
+                ? dto.BundleName.Trim()
+                : (isBundle ? $"{RecurringBookingProcessor.GetDayName(dto.DayOfWeek)} Function Bundle ({orderedProducts.Count} items)" : null);
 
             var schedule = new RecurringBooking
             {
@@ -68,10 +132,26 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 CompletedOccurrences = 0,
                 Status = "Active",
                 AutoFallbackEnabled = dto.AutoFallbackEnabled,
+                BundleName = bundleName,
+                PreferSameOwnerBundle = dto.PreferSameOwnerBundle,
                 CreatedAt = DateTime.Now
             };
 
             _context.RecurringBookings.Add(schedule);
+            await _context.SaveChangesAsync();
+
+            // Save all items belonging to this recurring schedule / function bundle
+            foreach (var p in orderedProducts)
+            {
+                _context.RecurringBookingItems.Add(new RecurringBookingItem
+                {
+                    RecurringId = schedule.RecurringId,
+                    ProductId = p.ProductId,
+                    CategoryId = p.CategoryId,
+                    SubCategoryId = p.SubCategoryId > 0 ? p.SubCategoryId : null,
+                    TitleSnapshot = p.Title
+                });
+            }
             await _context.SaveChangesAsync();
 
             RecurringOccurrenceResult? firstResult = null;
@@ -86,6 +166,10 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     ? firstResult.Message
                     : $"Recurring schedule created for every {RecurringBookingProcessor.GetDayName(schedule.DayOfWeek)}!",
                 recurringId = schedule.RecurringId,
+                bundleName = schedule.BundleName,
+                isBundle,
+                itemCount = orderedProducts.Count,
+                preferSameOwnerBundle = schedule.PreferSameOwnerBundle,
                 dayName = RecurringBookingProcessor.GetDayName(schedule.DayOfWeek),
                 nextOccurrenceDate = schedule.NextOccurrenceDate.ToString("yyyy-MM-dd"),
                 firstOccurrence = firstResult
@@ -93,7 +177,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // GET ALL RECURRING SCHEDULES FOR A RENTER (WITH GENERATED OCCURRENCE RENTALS)
+        // GET ALL RECURRING SCHEDULES FOR A RENTER (WITH BUNDLE ITEMS & GENERATED OCCURRENCE RENTALS)
         // GET: api/recurring/my/22
         // =====================
         [HttpGet("my/{userId}")]
@@ -105,6 +189,12 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     .ThenInclude(p => p!.User)
                 .Include(rb => rb.OriginalProduct)
                     .ThenInclude(p => p!.ProductImages)
+                .Include(rb => rb.Items)
+                    .ThenInclude(i => i.Product)
+                        .ThenInclude(p => p!.User)
+                .Include(rb => rb.Items)
+                    .ThenInclude(i => i.Product)
+                        .ThenInclude(p => p!.ProductImages)
                 .OrderByDescending(rb => rb.CreatedAt)
                 .ToListAsync();
 
@@ -116,11 +206,16 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     .ThenInclude(p => p!.ProductImages)
                 .Include(r => r.Owner)
                 .OrderByDescending(r => r.StartDate)
+                .ThenBy(r => r.RentalId)
                 .ToListAsync();
 
             var result = schedules.Select(s => new
             {
                 s.RecurringId,
+                s.BundleName,
+                s.PreferSameOwnerBundle,
+                IsBundle = s.Items != null && s.Items.Count > 1,
+                ItemCount = (s.Items != null && s.Items.Count > 0) ? s.Items.Count : 1,
                 s.DayOfWeek,
                 DayName = RecurringBookingProcessor.GetDayName(s.DayOfWeek),
                 s.Frequency,
@@ -144,17 +239,31 @@ namespace RentUsedHomeProduct_Backend.Controllers
                         .Where(img => img.IsPrimary).Select(img => img.ImageUrl).FirstOrDefault()
                         ?? s.OriginalProduct.ProductImages?.Select(img => img.ImageUrl).FirstOrDefault()
                 } : null,
+                BundleItems = (s.Items ?? new List<RecurringBookingItem>()).Select(i => new
+                {
+                    i.ItemId,
+                    i.ProductId,
+                    Title = i.Product?.Title ?? i.TitleSnapshot ?? "Item",
+                    PricePerDay = i.Product?.PricePerDay ?? 0,
+                    AvgRating = i.Product?.AvgRating ?? 0,
+                    OwnerName = i.Product?.User?.Username ?? "Owner",
+                    PrimaryImage = i.Product?.ProductImages?
+                        .Where(img => img.IsPrimary).Select(img => img.ImageUrl).FirstOrDefault()
+                        ?? i.Product?.ProductImages?.Select(img => img.ImageUrl).FirstOrDefault()
+                }).ToList(),
                 Occurrences = generatedRentals
                     .Where(r => r.RecurringId == s.RecurringId)
                     .Select(r => new
                     {
                         r.RentalId,
+                        r.OccurrenceNumber,
                         ProductId = r.ProductId,
                         ProductTitle = r.Product?.Title ?? "Product",
                         ProductRating = r.Product?.AvgRating ?? 0,
                         PrimaryImage = r.Product?.ProductImages?
                             .Where(img => img.IsPrimary).Select(img => img.ImageUrl).FirstOrDefault()
                             ?? r.Product?.ProductImages?.Select(img => img.ImageUrl).FirstOrDefault(),
+                        OwnerId = r.OwnerId,
                         OwnerName = r.Owner?.Username ?? "Owner",
                         StartDate = r.StartDate.ToString("yyyy-MM-dd"),
                         EndDate = r.EndDate.ToString("yyyy-MM-dd"),

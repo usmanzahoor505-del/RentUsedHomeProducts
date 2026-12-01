@@ -4,6 +4,11 @@ namespace RentUsedHomeProduct_Backend.DTOs
     {
         public int RenterId { get; set; }
         public int ProductId { get; set; }
+        // Optional multi-item function bundle: list of product IDs needed together for the recurring event/function
+        public List<int>? ProductIds { get; set; }
+        public string? BundleName { get; set; }
+        // When true: if even 1 item is unavailable from the original owner, switch ALL function items to another SINGLE owner who has all items available!
+        public bool PreferSameOwnerBundle { get; set; } = true;
         // 0 = Sunday, 1 = Monday, ..., 5 = Friday, 6 = Saturday
         public int DayOfWeek { get; set; } = 5;
         public string Frequency { get; set; } = "Weekly"; // Weekly, BiWeekly, Monthly

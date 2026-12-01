@@ -497,3 +497,6 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
     - **A:** Using **BCrypt** (`BCrypt.Net`, one-way salted cryptographic hash) combined with **JWT (JSON Web Tokens)** signed with HMAC-SHA256 for 7-day authenticated sessions.
 12. **Q: Why does your app still connect reliably even when phone and PC are on different Wi-Fi networks?**
     - **A:** `src/utils/api.js` uses `localhost:5257` over `adb reverse tcp:5257 tcp:5257` (USB tunnel) with a 5-second timeout and an automatic Axios fallback interceptor to the PC's Wi-Fi IP.
+
+13. **Q: In a recurring multi-item function (e.g., Friday event needing Sofa + Microwave), what if 1 item is unavailable from the original owner?**
+    - **A:** `RecurringBookingProcessor.ProcessOccurrenceAsync` loads all items from `Recurring_Booking_Items`. If `PreferSameOwnerBundle = true` and even 1 item is missing, `FindBestCompleteOwnerAssignment` searches other owners who have **ALL** similar items available on that date (1-to-1 distinct product match), ranks candidate owners by exact category/subcategory match + highest average rating + most reviews, and switches the **entire bundle** to that **single alternate owner** (charging delivery fee once per owner) while notifying both renter and fallback owner. If no single owner has all items, it gracefully falls back per missing item.

@@ -1538,3 +1538,29 @@ This document records all prompts and instructions provided by the user in this 
 
 
 
+
+---
+
+### Prompt 74
+- **Timestamp**: 2026-12-01T22:28:19+05:00
+- **Prompt**:
+  ```text
+  recuring case also is that if the products something missing one item of rent so we also go for another user for all things available for the fucntion with same user in recuring case also add this flow
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **SQL Server Schema Migration (`migrate_recurring_bundles.sql`)**:
+     - Created `Recurring_Booking_Items` table (`item_id`, `recurring_id`, `product_id`, `category_id`, `sub_category_id`, `title_snapshot`) with `ON DELETE CASCADE`.
+     - Added `bundle_name` and `prefer_same_owner_bundle` (`BIT DEFAULT 1`) to `Recurring_Bookings` and `occurrence_number` to `Rentals`.
+  3. **Backend Multi-Item Function Bundle & Same-Owner Whole-Bundle Switch Engine**:
+     - Created `Models/RecurringBookingItem.cs` and updated `Models/RecurringBooking.cs`, `Models/Rental.cs`, `Data/AppDbContext.cs`, and `DTOS/RecurringBookingDto.cs` (`ProductIds`, `BundleName`, `PreferSameOwnerBundle`).
+     - Upgraded `Services/RecurringBookingProcessor.cs` with `FindBestCompleteOwnerAssignment`: when a recurring function bundle has even 1 item unavailable from the original owner, automatically finds **another SINGLE owner** who has **ALL** required similar items available (ranked by exact match, highest average rating, and most reviews) and switches the **ENTIRE function bundle** to that same owner (with single delivery fee per owner & grouped notifications to both renter and fallback owner), gracefully falling back per-item only if no single owner has every item.
+     - Updated `Controllers/RecurringBookingController.cs`: added `GET /api/recurring/owner-products/{ownerId}` for bundling an owner's other items, and upgraded `POST /api/recurring` & `GET /api/recurring/my/{userId}` with full bundle metadata.
+  4. **Frontend Recurring Bundle UX (`BookingScreen.js`, `RecurringBookingsScreen.js`, `SettingsScreen.js`)**:
+     - `BookingScreen.js`: Added **"Function Bundle (Add More Items from Same Owner)"** picker + optional Function Name input + **"All Items from Same Owner"** switch inside the Recurring Schedule card, plus live bundle pricing summary.
+     - `RecurringBookingsScreen.js` & `SettingsScreen.js`: Added `📦 N-Item Function Bundle` badges, bundled item list, `Same-Owner Whole-Bundle Switch ON` indicator, and `✨ Whole Bundle → Same Owner` occurrence tags.
+  5. **Automated 8-Case Loop Verification (`8 PASSED, 0 FAILED`)**:
+     - Verified owner item discovery (`4` other items), Friday #1 booking all 2 original items from Owner 21, Friday #2 blocking ONLY 1 item (Sofa) causing the **ENTIRE 2-item bundle** to switch to the **same top-rated alternate owner** (`Owner 11, 4.9★`) beating `3.2★ Owner 14` & `0.0★ Owner 6`, notifications to both Renter 22 and Owner 11, `GET /recurring/my/22` bundle structure, Friday #3 graceful per-item fallback when no single owner had all items, cancelling the bundle cancelling all 6 pending items, and full DB cleanup.
+  6. **Build & Git Sync**:
+     - Recompiled `index.android.bundle` and built Android Debug APK (`assembleDebug`).
+     - Updated `DEMO_NOTES_NEW_FEATURES.md` & `OFFLINE_TASK_CHEAT_SHEET.md` and pushed all changes to `origin/main`.

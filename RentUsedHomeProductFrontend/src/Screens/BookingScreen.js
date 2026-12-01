@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, Calendar as CalendarIcon, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck, Repeat, Sparkles, Check, Navigation, Star } from "lucide-react-native";
+import { ArrowLeft, Calendar as CalendarIcon, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck, Repeat, Sparkles, Check, Navigation, Star, Package, Users } from "lucide-react-native";
 import DatePicker from "react-native-date-picker";
 import { format } from "date-fns";
 import { useDateFilter } from "../context/DateFilterContext";
@@ -119,12 +119,48 @@ export default function BookingScreen() {
     }
   };
 
-  // Recurring Booking State (e.g., Every Friday + Smart Auto-Fallback to top-rated similar item)
+  // Recurring Booking State (e.g., Every Friday + Multi-Item Function Bundle + Same-Owner Switch)
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurringDay, setRecurringDay] = useState(5); // Default: 5 = Friday
   const [recurringFrequency, setRecurringFrequency] = useState("Weekly"); // Weekly | BiWeekly | Monthly
   const [totalOccurrences, setTotalOccurrences] = useState(4);
   const [autoFallbackEnabled, setAutoFallbackEnabled] = useState(true);
+  const [bundleName, setBundleName] = useState("");
+  const [preferSameOwnerBundle, setPreferSameOwnerBundle] = useState(true);
+  const [ownerOtherProducts, setOwnerOtherProducts] = useState([]);
+  const [selectedBundleProductIds, setSelectedBundleProductIds] = useState([]);
+  const [loadingOwnerItems, setLoadingOwnerItems] = useState(false);
+
+  React.useEffect(() => {
+    const ownerId = product?.owner?.userId || product?.userId || product?.ownerId;
+    if (!isRecurring || !ownerId || !product?.productId) return;
+    let cancelled = false;
+    const loadOwnerItems = async () => {
+      try {
+        setLoadingOwnerItems(true);
+        const res = await axios.get(
+          `${API_URL}/recurring/owner-products/${ownerId}?excludeProductId=${product.productId}`
+        );
+        if (!cancelled) {
+          setOwnerOtherProducts(res.data || []);
+        }
+      } catch (err) {
+        console.warn("Could not load owner's other items for bundle:", err?.message);
+      } finally {
+        if (!cancelled) setLoadingOwnerItems(false);
+      }
+    };
+    loadOwnerItems();
+    return () => {
+      cancelled = true;
+    };
+  }, [isRecurring, product?.productId]);
+
+  const toggleBundleItem = (pid) => {
+    setSelectedBundleProductIds((prev) =>
+      prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid]
+    );
+  };
 
   const DAY_OPTIONS = [
     { value: 0, short: "Sun" },
@@ -176,10 +212,16 @@ export default function BookingScreen() {
   }, [id, startDate, numberOfDays]);
 
   const productPrice = product?.pricePerDay || 0;
+  const extraBundleDailyTotal = isRecurring
+    ? ownerOtherProducts
+        .filter((p) => selectedBundleProductIds.includes(p.productId))
+        .reduce((sum, p) => sum + (p.pricePerDay || 0), 0)
+    : 0;
+  const effectiveDailyRate = productPrice + extraBundleDailyTotal;
 
   const calculateTotal = () => {
     if (startDate && numberOfDays > 0) {
-      const subtotal = numberOfDays * productPrice;
+      const subtotal = numberOfDays * effectiveDailyRate;
       const serviceFee = subtotal * 0.1;
       const deliveryFee = deliveryOption === "CourierDelivery" ? 250 : 0;
       const total = subtotal + serviceFee + deliveryFee;
@@ -223,14 +265,18 @@ export default function BookingScreen() {
       return;
     }
 
-    // If Recurring Schedule is ON, create Recurring Booking (with Smart Auto-Fallback if original unavailable!)
+    // If Recurring Schedule is ON, create Recurring Booking (Single item OR Multi-Item Function Bundle with Same-Owner Switch!)
     if (isRecurring) {
       try {
         setIsSubmitting(true);
         const isDelivery = deliveryOption === "CourierDelivery";
+        const allBundleIds = [product.productId, ...selectedBundleProductIds];
         const recPayload = {
           RenterId: userId,
           ProductId: product.productId,
+          ProductIds: allBundleIds,
+          BundleName: bundleName.trim() || null,
+          PreferSameOwnerBundle: preferSameOwnerBundle,
           DayOfWeek: recurringDay,
           Frequency: recurringFrequency,
           DurationDays: numberOfDays,
@@ -245,9 +291,13 @@ export default function BookingScreen() {
         const res = await axios.post(`${API_URL}/recurring`, recPayload);
         const firstOcc = res.data?.firstOccurrence;
         Alert.alert(
-          firstOcc?.usedFallback
-            ? "✨ Smart Fallback Recurring Booked!"
-            : "🔁 Recurring Schedule Started!",
+          firstOcc?.switchedWholeBundleToSameOwner
+            ? "✨ Whole Function Bundle Switched!"
+            : firstOcc?.usedFallback
+              ? "✨ Smart Fallback Recurring Booked!"
+              : allBundleIds.length > 1
+                ? `📦 ${allBundleIds.length}-Item Recurring Bundle Started!`
+                : "🔁 Recurring Schedule Started!",
           res.data?.message || `Recurring booking created for every ${res.data?.dayName}!`,
           [
             {
@@ -752,6 +802,81 @@ export default function BookingScreen() {
                   thumbColor={autoFallbackEnabled ? "#059669" : "#F9FAFB"}
                 />
               </View>
+
+              {/* Multi-Item Function Bundle Picker (Same Owner) */}
+              <View style={styles.bundleSection}>
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
+                  <Package size={16} color="#7C3AED" style={{ marginRight: 6 }} />
+                  <Text style={styles.bundleHeaderTitle}>
+                    Function Bundle (Add More Items from Same Owner)
+                  </Text>
+                </View>
+                <Text style={styles.bundleHelperText}>
+                  Need multiple items together for your recurring function? Bundle them below — if even 1 item is missing on a future date, we switch ALL items to another single owner who has everything available!
+                </Text>
+
+                <TextInput
+                  style={styles.bundleNameInput}
+                  value={bundleName}
+                  onChangeText={setBundleName}
+                  placeholder="Optional Function Name (e.g. Friday Family Function)"
+                  placeholderTextColor="#9CA3AF"
+                />
+
+                {loadingOwnerItems ? (
+                  <ActivityIndicator size="small" color="#9333EA" style={{ marginVertical: 10 }} />
+                ) : ownerOtherProducts.length === 0 ? (
+                  <Text style={styles.noExtraItemsText}>
+                    This owner has no other listed items to bundle.
+                  </Text>
+                ) : (
+                  ownerOtherProducts.map((op) => {
+                    const checked = selectedBundleProductIds.includes(op.productId);
+                    return (
+                      <TouchableOpacity
+                        key={op.productId}
+                        style={[styles.bundleItemRow, checked && styles.bundleItemRowActive]}
+                        onPress={() => toggleBundleItem(op.productId)}
+                      >
+                        <View style={[styles.courierCheck, checked && styles.courierCheckActive]}>
+                          {checked && <Check size={13} color="#FFFFFF" />}
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <Text style={styles.bundleItemTitle} numberOfLines={1}>
+                            {op.title}
+                          </Text>
+                          <Text style={styles.bundleItemMeta}>
+                            Rs. {(op.pricePerDay || 0).toLocaleString()}/day • ⭐ {(op.avgRating || 0).toFixed(1)}
+                            {op.subCategoryName ? ` • ${op.subCategoryName}` : ""}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+
+                {selectedBundleProductIds.length > 0 && autoFallbackEnabled && (
+                  <View style={styles.sameOwnerSwitchBox}>
+                    <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
+                      <Users size={16} color="#047857" style={{ marginRight: 8 }} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sameOwnerTitle}>
+                          All Items from Same Owner ({selectedBundleProductIds.length + 1} items)
+                        </Text>
+                        <Text style={styles.sameOwnerDesc}>
+                          If even 1 item is missing, switch ALL {selectedBundleProductIds.length + 1} function items together to another single top-rated owner who has all items available.
+                        </Text>
+                      </View>
+                    </View>
+                    <Switch
+                      value={preferSameOwnerBundle}
+                      onValueChange={setPreferSameOwnerBundle}
+                      trackColor={{ false: "#D1D5DB", true: "#A7F3D0" }}
+                      thumbColor={preferSameOwnerBundle ? "#059669" : "#F9FAFB"}
+                    />
+                  </View>
+                )}
+              </View>
             </View>
           )}
         </View>
@@ -761,7 +886,9 @@ export default function BookingScreen() {
           <Text style={styles.cardTitle}>Booking Summary</Text>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>
-              Rs. {productPrice.toLocaleString()} × {totals.days} day{totals.days > 1 ? "s" : ""}
+              {isRecurring && selectedBundleProductIds.length > 0
+                ? `${selectedBundleProductIds.length + 1} Bundle Items (Rs. ${effectiveDailyRate.toLocaleString()}/day) × ${totals.days} day${totals.days > 1 ? "s" : ""}`
+                : `Rs. ${productPrice.toLocaleString()} × ${totals.days} day${totals.days > 1 ? "s" : ""}`}
             </Text>
             <Text style={styles.summaryValue}>Rs. {totals.subtotal.toLocaleString()}</Text>
           </View>
@@ -813,7 +940,9 @@ export default function BookingScreen() {
             {isSubmitting 
               ? "Processing..." 
               : isRecurring
-                ? (autoFallbackEnabled ? "Start Recurring (Auto-Fallback)" : "Start Recurring Schedule")
+                ? (selectedBundleProductIds.length > 0
+                    ? `Start ${selectedBundleProductIds.length + 1}-Item Recurring Bundle`
+                    : autoFallbackEnabled ? "Start Recurring (Auto-Fallback)" : "Start Recurring Schedule")
                 : isCheckingAvailability 
                   ? "Checking Dates..." 
                   : !isAvailable 
@@ -1314,5 +1443,85 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: "#7C3AED",
+  },
+  bundleSection: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#EDE9FE",
+  },
+  bundleHeaderTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#581C87",
+    flex: 1,
+  },
+  bundleHelperText: {
+    fontSize: 11,
+    color: "#6B7280",
+    lineHeight: 16,
+    marginBottom: 8,
+  },
+  bundleNameInput: {
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: "#111827",
+    marginBottom: 8,
+  },
+  noExtraItemsText: {
+    fontSize: 11,
+    color: "#9CA3AF",
+    fontStyle: "italic",
+    marginBottom: 6,
+  },
+  bundleItemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 10,
+    padding: 9,
+    marginBottom: 6,
+  },
+  bundleItemRowActive: {
+    backgroundColor: "#F5F3FF",
+    borderColor: "#9333EA",
+  },
+  bundleItemTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#111827",
+  },
+  bundleItemMeta: {
+    fontSize: 11,
+    color: "#6B7280",
+    marginTop: 1,
+  },
+  sameOwnerSwitchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1.5,
+    borderColor: "#A7F3D0",
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 6,
+  },
+  sameOwnerTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#065F46",
+  },
+  sameOwnerDesc: {
+    fontSize: 11,
+    color: "#047857",
+    marginTop: 2,
+    lineHeight: 15,
   },
 });
