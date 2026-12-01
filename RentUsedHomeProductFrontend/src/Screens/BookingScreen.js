@@ -819,9 +819,6 @@ export default function BookingScreen() {
               </View>
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={styles.cardTitle}>Make it Recurring</Text>
-                <Text style={styles.recurringSub}>
-                  Auto-request every Friday (or weekly) for repeat events
-                </Text>
               </View>
             </View>
             <Switch
@@ -926,7 +923,7 @@ export default function BookingScreen() {
                   style={styles.bundleNameInput}
                   value={bundleName}
                   onChangeText={setBundleName}
-                  placeholder="Optional Function Name (e.g. Friday Family Function)"
+                  placeholder="Event / Function Name (Optional)"
                   placeholderTextColor="#9CA3AF"
                 />
 

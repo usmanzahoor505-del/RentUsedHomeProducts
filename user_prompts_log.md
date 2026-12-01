@@ -1597,3 +1597,22 @@ This document records all prompts and instructions provided by the user in this 
      - Upgraded the nearby delivery partners list with a direct **`Send`** / **`Sent ✓`** button on each rider row plus their city & live GPS distance from the user (`X.X km from you (GPS)`).
   5. **Verified, Built & Pushed**:
      - Verified live API returning `distanceFromUserKm` & `distanceKm` for all 3 couriers, recompiled `index.android.bundle`, built Android Debug APK (`assembleDebug`), and pushed to `origin/main`.
+
+---
+
+### Prompt 77
+- **Timestamp**: 2026-12-01T23:07:17+05:00
+- **Prompt**:
+  ```text
+  and also remove comment of recuring of friday make it recurring just open
+  and also after regoistration the information of courier radar the informaton is too much not add that informatoin in live device gps anf current gpa location not acquire also correct this
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Cleaned Up Recurring Header (`BookingScreen.js`)**:
+     - Removed the `"Auto-request every Friday (or weekly) for repeat events"` comment under **Make it Recurring** and replaced hardcoded Friday placeholder text so toggling **Make it Recurring** simply opens the recurring controls cleanly.
+  3. **Streamlined Post-Registration Courier Setup & Fixed Live GPS Acquisition (`CourierInfoScreen.js`)**:
+     - Removed the redundant 5-field personal info form (already entered on Sign Up) and verbose helper paragraphs, reducing the screen to just **Vehicle Details** (Type + Plate Number) and a compact **Live GPS Location** card.
+     - Replaced the broken hidden-WebView HTML5 geolocation bridge (which failed to acquire GPS on Android `about:blank`) with `fetchUserCurrentLocation(city)` for instant, reliable GPS acquisition plus a **`Pin on Map`** (`LocationMapPicker`) button.
+  4. **Build & Git Sync**:
+     - Recompiled `index.android.bundle`, built Android Debug APK (`assembleDebug`), and pushed to `origin/main`.
