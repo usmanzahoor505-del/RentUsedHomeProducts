@@ -110,8 +110,8 @@ export default function HomeScreen() {
         setSearchLng(loc.longitude);
         setSearchLocationName(loc.address || `${loc.city}, Pakistan`);
         setIsGpsActive(true);
-        if (triggerFetch) {
-          fetchProducts(nearbyFilterActive, searchRadiusKm, loc.latitude, loc.longitude);
+        if (triggerFetch && hasDatesSelected && startDate) {
+          fetchProducts(nearbyFilterActive, searchRadiusKm, loc.latitude, loc.longitude, startDate, getEndDate());
         }
         return loc;
       }
@@ -123,16 +123,21 @@ export default function HomeScreen() {
     return null;
   };
 
-  // Fetch products once on mount & when city changes
+  // Fetch products only when date filter is active; acquire live GPS in background
   useEffect(() => {
     const coords = getCityCoords(userCity);
     setSearchLat(coords.latitude);
     setSearchLng(coords.longitude);
     setSearchLocationName(userCity || coords.name);
-    // Initial fetch with city coordinates
-    fetchProducts(nearbyFilterActive, searchRadiusKm, coords.latitude, coords.longitude);
+
+    if (hasDatesSelected && startDate) {
+      fetchProducts(nearbyFilterActive, searchRadiusKm, coords.latitude, coords.longitude, startDate, getEndDate());
+    } else {
+      setCityProducts([]);
+    }
+
     // Automatically acquire live GPS in background to calculate live distances
-    initializeUserLocation(true);
+    initializeUserLocation(hasDatesSelected);
     if (isLoggedIn && userId) {
       fetchUnreadNotifications();
     }
@@ -222,19 +227,28 @@ export default function HomeScreen() {
     setTempCategory(null);
     clearDates();
     setSelectedCategory(null);
-
-    fetchProducts(nearbyFilterActive, searchRadiusKm, searchLat, searchLng, undefined, undefined);
+    setCityProducts([]);
+    setShowFilterModal(false);
   };
 
   const getFilteredProducts = () => {
-    // Show Available and Rented products (excluding current user's own products to avoid user leakage)
+    // Do NOT show any products on Home until user applies a Date Filter
+    if (!hasDatesSelected) {
+      return [];
+    }
+
+    // After date filter is applied: show ONLY Available (non-rented / non-booked) products
     let filtered = cityProducts.filter((p) => {
       // Avoid user leakage: do not show products created/owned by the logged-in user
       if (isLoggedIn && userId) {
         const ownerId = p.userId || p.owner?.userId || p.ownerId;
         if (ownerId === userId) return false;
       }
-      return p.status === "Available" || p.status === "Rented";
+      // Strictly hide any product that is rented or booked for the selected dates
+      if (p.isBookedForDates || p.status !== "Available") {
+        return false;
+      }
+      return true;
     });
 
     // Category filter: match by ID or Category Name
@@ -428,7 +442,9 @@ export default function HomeScreen() {
               style={[styles.nearbyChip, !nearbyFilterActive && styles.nearbyChipActive]}
               onPress={() => {
                 setNearbyFilterActive(false);
-                fetchProducts(false, null, searchLat, searchLng);
+                if (hasDatesSelected && startDate) {
+                  fetchProducts(false, null, searchLat, searchLng, startDate, getEndDate());
+                }
               }}
             >
               <Text style={[styles.nearbyChipText, !nearbyFilterActive && styles.nearbyChipTextActive]}>All</Text>
@@ -451,7 +467,11 @@ export default function HomeScreen() {
                         activeLng = loc.longitude;
                       }
                     }
-                    fetchProducts(true, r, activeLat, activeLng);
+                    if (hasDatesSelected && startDate) {
+                      fetchProducts(true, r, activeLat, activeLng, startDate, getEndDate());
+                    } else {
+                      setShowFilterModal(true);
+                    }
                   }}
                 >
                   <Text style={[styles.nearbyChipText, isActive && styles.nearbyChipTextActive]}>
@@ -468,26 +488,62 @@ export default function HomeScreen() {
         /* Loading State */
         <View style={styles.emptyContainer}>
           <ActivityIndicator size="large" color="#9333EA" />
-          <Text style={{ marginTop: 12, color: "#9CA3AF" }}>Loading products...</Text>
+          <Text style={{ marginTop: 12, color: "#9CA3AF" }}>Loading available products...</Text>
+        </View>
+      ) : !hasDatesSelected ? (
+        /* No Dates Selected State — Products hidden until date filter is applied */
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIconCircle}>
+              <CalendarIcon size={48} color="#9333EA" />
+            </View>
+            <Text style={styles.emptyTitle}>Select Rental Dates</Text>
+            <Text style={styles.emptyDesc}>
+              Choose a start date and number of days to view available products in{" "}
+              <Text style={styles.highlightText}>
+                {!userCity || userCity === "All" ? "Pakistan" : userCity}
+              </Text>
+            </Text>
+            <Text style={styles.subDesc}>
+              Products already rented on your selected dates will not be shown.
+            </Text>
+            <TouchableOpacity
+              style={styles.openFilterLargeBtn}
+              onPress={() => setShowFilterModal(true)}
+            >
+              <Filter size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+              <Text style={styles.openFilterBtnText}>Set Dates & Filters</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : (
-        /* Products State */
+        /* Products State (only shown AFTER date filter is applied) */
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Date Summary Banner */}
-          {hasDatesSelected && (
-            <View style={styles.dateSummary}>
-              <View style={styles.greenDot} />
-              <Text style={styles.dateSummaryText}>
-                {format(startDate, "MMM dd, yyyy")}
-                {" to "}
-                {format(getEndDate(), "MMM dd, yyyy")}
-                {"   "}
-                <Text style={{ fontWeight: "800" }}>
-                  {"(" + String(numberOfDays) + (numberOfDays === 1 ? " Day)" : " Days)")}
-                </Text>
+          <View style={styles.dateSummary}>
+            <View style={styles.greenDot} />
+            <Text style={[styles.dateSummaryText, { flex: 1 }]}>
+              {format(startDate, "MMM dd, yyyy")}
+              {" to "}
+              {format(getEndDate(), "MMM dd, yyyy")}
+              {"   "}
+              <Text style={{ fontWeight: "800" }}>
+                {"(" + String(numberOfDays) + (numberOfDays === 1 ? " Day)" : " Days)")}
               </Text>
-            </View>
-          )}
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowFilterModal(true)}
+              style={{ paddingHorizontal: 8, paddingVertical: 4, backgroundColor: "#DCFCE7", borderRadius: 8, marginRight: 6 }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: "700", color: "#15803D" }}>Change</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleResetFilters}
+              style={{ padding: 4 }}
+            >
+              <X size={16} color="#166534" />
+            </TouchableOpacity>
+          </View>
 
           {/* Categories */}
           <View style={styles.sectionHeader}>
@@ -551,11 +607,17 @@ export default function HomeScreen() {
             ListEmptyComponent={
               <View style={styles.noResults}>
                 <Text style={styles.noResultsText}>
-                  No products available in {(!userCity || userCity === "All") ? "any city" : userCity}.
+                  No products available for your selected dates in {(!userCity || userCity === "All") ? "any city" : userCity}.
                 </Text>
+                <TouchableOpacity
+                  style={[styles.openFilterLargeBtn, { marginTop: 14, paddingVertical: 10, paddingHorizontal: 20, alignSelf: "center" }]}
+                  onPress={() => setShowFilterModal(true)}
+                >
+                  <Text style={styles.openFilterBtnText}>Change Dates</Text>
+                </TouchableOpacity>
                 {userCity && userCity !== "All" && (
                   <TouchableOpacity
-                    style={[styles.openFilterLargeBtn, { marginTop: 14, paddingVertical: 10, paddingHorizontal: 20, alignSelf: "center" }]}
+                    style={[styles.openFilterLargeBtn, { marginTop: 10, paddingVertical: 10, paddingHorizontal: 20, alignSelf: "center", backgroundColor: "#6B7280" }]}
                     onPress={() => setUserCity("All")}
                   >
                     <Text style={styles.openFilterBtnText}>Show Products in All Cities</Text>
@@ -759,10 +821,14 @@ export default function HomeScreen() {
           setSearchLocationName(loc.address);
           setIsGpsActive(true);
           setNearbyFilterActive(true);
-          fetchProducts(true, loc.radiusKm, loc.latitude, loc.longitude);
+          if (hasDatesSelected && startDate) {
+            fetchProducts(true, loc.radiusKm, loc.latitude, loc.longitude, startDate, getEndDate());
+          } else {
+            setShowFilterModal(true);
+          }
         }}
         mode="filter"
-        nearbyProducts={cityProducts}
+        nearbyProducts={filteredProducts}
         autoLocate={true}
       />
     </SafeAreaView>

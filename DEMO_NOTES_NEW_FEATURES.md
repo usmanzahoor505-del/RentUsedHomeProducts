@@ -75,17 +75,18 @@
 | `Controllers/RentalController.cs` | **L226–L264** | **`CheckAvailability` (`GET /api/rental/availability/{productId}?startDate=...&endDate=...`):** Allows `reqStart == reqEnd` (1-day rental, L236), checks inclusive overlap `r.StartDate.Date <= reqEnd && r.EndDate.Date >= reqStart` ignoring `Cancelled` & `Completed` (L241–L248), returns exact `bookedFrom` & `bookedTo` if blocked (L250–L258) or `available: true` for advance booking (L260–L263). |
 | `Controllers/RentalController.cs` | **L270–L289** | **`GetBookedRanges` (`GET /api/rentals/booked-ranges/{productId}`):** Returns all active/pending future booked date ranges for a product. |
 | `Controllers/RentalController.cs` | **L295–L361** | **`Create` (`POST /api/rental`):** Allows 1-day rental (`reqStart > reqEnd`, L302), prevents past dates (L305), runs inclusive overlap check (L327–L338), computes inclusive `totalDays = (reqEnd - reqStart).Days + 1` (L341), calculates `TotalAmount = (PricePerDay * totalDays) + deliveryFee` (L356). |
-| `Controllers/ProductController.cs` | **L26–L55** | **`GetAll` (`GET /api/products?startDate=...&endDate=...`):** Queries `bookedProductIds` overlapping requested date window (L42–L55). |
-| `Controllers/ProductController.cs` | **L117–L131** & **L164–L178** | Dynamically calculates `IsBookedForDates`, `CurrentStatus` (actual DB status today), and effective `Status` (`"Available"` or `"Rented"` for selected dates). |
+| `Controllers/ProductController.cs` | **L26–L125** | **`GetAll` (`GET /api/products?startDate=...&endDate=...`):** Queries `bookedProductIds` overlapping requested date window (L41–L58), checks `includesToday` for currently unreturned `"Rented"` products, and **filters out all booked/rented products** (`!bookedProductIds.Contains(p.ProductId) && !(includesToday && p.Status == "Rented")`, L106–L113) so rented products are never returned for conflicting dates! |
+| `Controllers/ProductController.cs` | **L126–L214** | Dynamically calculates `IsBookedForDates`, `CurrentStatus` (actual DB status today), and effective `Status` (`"Available"` or `"Rented"`), ranking by `ReviewCount` descending then `DistanceKm` ascending. |
 | `Controllers/ProductController.cs` | **L271–L301** | **`GetById` (`GET /api/products/{id}`):** Includes `UpcomingBookings` array so frontend knows future reservations. |
 
 ### Frontend
 | File | Lines | What Was Added |
 |---|---|---|
 | `src/context/DateFilterContext.js` | **L1–L46** | Global date state (`startDate`, `numberOfDays`, `hasDatesSelected`). `getEndDate()` (L16–L21) uses `endDate.setDate(endDate.getDate() + numberOfDays - 1)` for inclusive days (e.g., 16 Oct + 3 days - 1 = 18 Oct). |
-| `src/Screens/HomeScreen.js` | **L150–L170** | Passes `startDate` & `endDate` query params into `GET /api/products` when date filter is active. |
-| `src/Screens/HomeScreen.js` | **L206–L217** | `handleApplyFilters`: Computes inclusive `end = startDate + days - 1`, updates global context, re-fetches products. |
-| `src/Screens/HomeScreen.js` | **L287–L292** | Smart card badge: Shows green **"Advance Available"** if currently rented today but free on selected future dates, or **"Booked"** if overlapping. |
+| `src/Screens/HomeScreen.js` | **L104–L144** | Only fetches products when `hasDatesSelected` is true; clears `cityProducts` before date selection while locking live GPS in background. |
+| `src/Screens/HomeScreen.js` | **L155–L208** | Passes `startDate` & `endDate` query params into `GET /api/products` when date filter is active. |
+| `src/Screens/HomeScreen.js` | **L211–L249** | `handleApplyFilters` computes inclusive `end = startDate + days - 1`; `handleResetFilters` clears dates & hides products; `getFilteredProducts` returns `[]` before dates are selected and **strictly hides** any product where `p.isBookedForDates || p.status !== "Available"`. |
+| `src/Screens/HomeScreen.js` | **L493–L546** | **Date-Filter Gate UI:** Before dates are selected (`!hasDatesSelected`), shows `"Select Rental Dates"` card with `"Set Dates & Filters"` button (no products shown). After applying dates, shows green Date Summary banner (with quick `Change` & `X` clear buttons) and ONLY available products! |
 | `src/Screens/ProductDetailScreen.js` | **L97–L127** | `checkAvailability()` calls `/api/rental/availability/{id}` whenever dates change. |
 | `src/Screens/ProductDetailScreen.js` | **L149–L166** | `handleBooking()`: Blocks only if `hasDatesSelected && !isAvailableForDates`; allows advance booking otherwise. |
 | `src/Screens/ProductDetailScreen.js` | **L221–L260** | Status banners: Green `"✓ Available for Advance Booking"`, Red `"✗ Already booked for selected dates"`, or Amber `"Currently Rented Out (select future dates)"`. |

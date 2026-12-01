@@ -40,10 +40,13 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
             // If date range is supplied, query which products are already booked during that window
             var bookedProductIds = new HashSet<int>();
-            if (startDate.HasValue && endDate.HasValue)
+            var hasDateRange = startDate.HasValue && endDate.HasValue;
+            var includesToday = false;
+            if (hasDateRange)
             {
-                var qStart = startDate.Value.Date;
-                var qEnd = endDate.Value.Date;
+                var qStart = startDate!.Value.Date;
+                var qEnd = endDate!.Value.Date;
+                includesToday = qStart <= DateTime.Today && qEnd >= DateTime.Today;
                 bookedProductIds = (await _context.Rentals
                     .Where(r => r.Status != "Cancelled" &&
                                 r.Status != "Completed" &&
@@ -101,6 +104,15 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 })
                 .ToListAsync();
 
+            // When a date range filter is applied, exclude products that are already rented/booked for those dates
+            if (hasDateRange)
+            {
+                productsQuery = productsQuery
+                    .Where(p => !bookedProductIds.Contains(p.ProductId) &&
+                                !(includesToday && p.Status == "Rented"))
+                    .ToList();
+            }
+
             if (lat.HasValue && lng.HasValue)
             {
                 var userLat = lat.Value;
@@ -114,8 +126,8 @@ namespace RentUsedHomeProduct_Backend.Controllers
                         dist = CalculateHaversineDistance(userLat, userLng, p.Latitude.Value, p.Longitude.Value);
                     }
                     var revCount = reviewCounts.ContainsKey(p.ProductId) ? reviewCounts[p.ProductId] : 0;
-                    var isBooked = bookedProductIds.Contains(p.ProductId);
-                    var effectiveStatus = (startDate.HasValue && endDate.HasValue)
+                    var isBooked = bookedProductIds.Contains(p.ProductId) || (includesToday && p.Status == "Rented");
+                    var effectiveStatus = hasDateRange
                         ? (isBooked ? "Rented" : "Available")
                         : p.Status;
 
@@ -161,8 +173,8 @@ namespace RentUsedHomeProduct_Backend.Controllers
             // When no lat/lng provided: Sort by Maximum Reviews Descending
             var sortedAll = productsQuery.Select(p =>
             {
-                var isBooked = bookedProductIds.Contains(p.ProductId);
-                var effectiveStatus = (startDate.HasValue && endDate.HasValue)
+                var isBooked = bookedProductIds.Contains(p.ProductId) || (includesToday && p.Status == "Rented");
+                var effectiveStatus = hasDateRange
                     ? (isBooked ? "Rented" : "Available")
                     : p.Status;
 

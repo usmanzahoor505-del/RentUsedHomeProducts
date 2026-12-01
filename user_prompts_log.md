@@ -1365,6 +1365,29 @@ This document records all prompts and instructions provided by the user in this 
      - Offline terminal, ADB reverse, and APK rebuild commands + Top 12 Viva Q&A with crisp answers.
   5. Committed and pushed both notes files and updated log to `origin/main`.
 
+---
+
+### Prompt 68
+- **Timestamp**: 2026-12-01T20:19:37+05:00
+- **Prompt**:
+  ```text
+  now you have to that things the products shows in home after a filter apply of date before this is not show after those product can't be show on that whose rented do that work and like a loop do test verify go for it
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Backend Date-Range Rented Product Exclusion (`ProductController.cs`)**:
+     - Updated `GET /api/products` when `startDate` and `endDate` are provided to automatically exclude every product that has an overlapping active/pending rental (`r.StartDate.Date <= qEnd && r.EndDate.Date >= qStart`, ignoring `Cancelled` and `Completed`) OR is currently physically `"Rented"` when the selected range includes today.
+     - Products that are free on future non-overlapping dates remain visible for advance booking.
+  3. **Frontend Date-Filter Gate & Rented Exclusion (`HomeScreen.js`)**:
+     - **Before Date Filter (`!hasDatesSelected`)**: Hides all products on Home and renders the **"Select Rental Dates"** prompt card with a **"Set Dates & Filters"** button. `getFilteredProducts()` returns `[]` and `LocationMapPicker` receives `filteredProducts` (`[]`), preventing any product from leaking before date selection.
+     - **After Date Filter (`hasDatesSelected === true`)**: Displays the green Date Summary banner (with quick **Change** and **X** clear controls) and strictly filters `getFilteredProducts()` to exclude any product with `p.isBookedForDates || p.status !== "Available"`. Preserves selected dates across radius chips, map location selection, GPS refresh, and city changes.
+  4. **Automated 16-Case Loop Verification**:
+     - Verified all 16 end-to-end test cases (`16 PASSED, 0 FAILED`): product visible before booking, rented Product 33 hidden today, booked Product 30 hidden across 8 overlapping windows (exact, middle day, start/end boundaries, partial overlaps, superset, GPS+radius), visible on non-overlapping advance dates before/after, and immediately reappearing after cancellation. Cleaned up test rental afterward.
+  5. **Rebuild & Sync**:
+     - Recompiled React Native offline bundle (`index.android.bundle`) and rebuilt Android debug APK (`assembleDebug`).
+     - Updated `DEMO_NOTES_NEW_FEATURES.md` with updated exact line ranges and pushed all changes to `origin/main`.
+
+
 
 
 
