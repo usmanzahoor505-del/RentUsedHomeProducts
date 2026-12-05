@@ -1,0 +1,9 @@
+RentUsedHomeProductFrontend/
+.git/
+**/bin/
+**/obj/
+**/publish/
+**/RentUsedHomeProduct_Published/
+**/*.apk
+**/*.pptx
+*.md

@@ -1,15 +1,20 @@
 import axios from 'axios';
 
-// USB ADB Reverse (localhost) is primary for zero-firewall instant connection
-// Fallback to Wi-Fi IP if USB is disconnected
+// Toggle USE_CLOUD_BACKEND to true once Render URL is live; false returns immediately to local backend
+export const USE_CLOUD_BACKEND = false;
+const CLOUD_BASE_URL = 'https://easyrent-backend.onrender.com';
+
+// USB ADB Reverse (localhost) is primary when running locally; fallback to Wi-Fi IP if USB is disconnected
 const LOCALHOST_HOST = 'localhost:5257';
 const WIFI_HOST = '192.168.32.143:5257';
 
-export const API_URL = `http://${LOCALHOST_HOST}/api`;
-export const IMAGE_BASE_URL = `http://${LOCALHOST_HOST}`;
+export const IMAGE_BASE_URL = USE_CLOUD_BACKEND
+  ? CLOUD_BASE_URL
+  : `http://${LOCALHOST_HOST}`;
+export const API_URL = `${IMAGE_BASE_URL}/api`;
 
-// Configure global axios defaults so EVERY screen (HomeScreen, AddProduct, etc.) gets timeout & fallback
-axios.defaults.timeout = 5000; // 5-second strict timeout to prevent infinite loading spinners
+// Configure global axios defaults (15s timeout on cloud/mobile internet, 5s locally)
+axios.defaults.timeout = USE_CLOUD_BACKEND ? 15000 : 5000;
 axios.defaults.headers.common['Content-Type'] = 'application/json';
 
 let authToken = null;
@@ -45,7 +50,7 @@ axios.interceptors.response.use(
       error.code === 'ERR_NETWORK' ||
       (error.message && (error.message.includes('timeout') || error.message.includes('Network Error')));
 
-    if (originalConfig && !originalConfig._retry && isNetworkError) {
+    if (!USE_CLOUD_BACKEND && originalConfig && !originalConfig._retry && isNetworkError) {
       originalConfig._retry = true;
       if (originalConfig.url && originalConfig.url.includes(LOCALHOST_HOST)) {
         originalConfig.url = originalConfig.url.replace(LOCALHOST_HOST, WIFI_HOST);
@@ -64,7 +69,7 @@ axios.interceptors.response.use(
 // Dedicated instance pointing to API_URL
 const api = axios.create({
   baseURL: API_URL,
-  timeout: 5000,
+  timeout: USE_CLOUD_BACKEND ? 15000 : 5000,
   headers: {
     'Content-Type': 'application/json',
   },

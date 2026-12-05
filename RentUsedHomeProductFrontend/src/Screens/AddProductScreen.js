@@ -440,10 +440,7 @@ export default function AddProductScreen() {
             });
           });
 
-          const endpoints = [
-            `${API_URL}/products/upload-images/${productId}`,
-            `http://localhost:5257/api/products/upload-images/${productId}`,
-          ];
+          const endpoints = [`${API_URL}/products/upload-images/${productId}`];
 
           for (const ep of endpoints) {
             try {
