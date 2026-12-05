@@ -1701,3 +1701,75 @@ This document records all prompts and instructions provided by the user in this 
   5. **Automated Static QA Verification, Build, Install & GitHub Sync**:
      - Verified `0` nested `SafeAreaView` footers, `0` overlapping absolute footers, `0` `via.placeholder.com`, `0` non-inclusive day counts across all 40 frontend JS files.
      - Compiled `index.android.bundle` (`LOG:Done writing bundle output`, 0 errors), built Android Debug APK (`assembleDebug -x lint`), installed onto connected Android phone (`HMGEAENV5HMBNNEM`), and pushed to `origin/main`.
+
+---
+
+### Prompt 82
+- **Timestamp**: 2026-12-05T21:02:05+05:00
+- **Prompt**:
+  ```text
+  Update the Delivery & Courier feature in our React Native app (and keep it synced with our ASP.NET Core backend) with these exact rules and screens — do NOT add any extra unrequested features or hardcoded/dummy data:
+
+  1. Remove OTP Completely (Backend + Frontend)
+  - Remove Pickup OTP and Dropoff OTP validation from POST /api/deliveries/{id}/pickup and POST /api/deliveries/{id}/dropoff in DeliveriesController.cs (make request body optional).
+  - Remove all Pickup OTP and Dropoff OTP input boxes, OTP cards, and OTP labels from CourierDeliveryScreen, DeliveryTrackingScreen, CourierHomeScreen, BookingScreen, and Owner Dashboard.
+  - Replace OTP verification with direct 1-tap buttons:
+    - Step 1: "Confirm Pickup & Start Delivery"
+    - Step 2: "Confirm Dropoff & Complete Delivery"
+
+  2. Show Only Product-City Couriers, Sorted Nearest First
+  - In GET /api/deliveries/couriers/nearby, filter couriers strictly to the product's city (city query param, case-insensitive match) and sort by DistanceKm ascending FIRST (nearest courier at the top, then Online, then Not Busy).
+  - In BookingScreen when "Courier Delivery" is selected:
+    - Pass the product's city and pickup coordinates to /api/deliveries/couriers/nearby.
+    - Display a "NEAREST" badge on the #1 closest courier at the top of the list and auto-select it.
+    - Keep "Book for Family / Someone Else?" (Recipient Name & Phone) and live dropoff map pinning (reverse-geocode full street/area/city address when tapping My GPS or pinning on map).
+
+  3. Clear Pickup & Dropoff Locations on Courier Dashboard & Notifications
+  - On CourierHomeScreen:
+    - Show both Pickup (purple) and Dropoff (orange) pins on the job radar map.
+    - On each delivery job card, clearly display:
+      - Product title & Delivery Fee
+      - Scheduled Delivery Date (rentalStartDate, showing "Advance" or "Today")
+      - Highlighted "PICKUP FROM (Owner Name + Full Pickup Address)" box
+      - Highlighted "DROP OFF TO (Renter or Family Recipient Name + Full Dropoff Address)" box
+      - Accept Job / Decline buttons.
+  - On NotificationsScreen:
+    - Show full message text (do not truncate with numberOfLines={3}) so Pickup & Dropoff addresses in DeliveryRequest notifications are fully readable.
+
+  4. Advance Booking Delivery Date Lock for Rider
+  - Backend (DeliveriesController.cs):
+    - Return rentalStartDate and rentalEndDate in /requests/{courierId}, /available, /active/{courierId}, /{id}, and /by-rental/{rentalId}.
+    - Allow the courier to Accept (POST /api/deliveries/{id}/accept) an advance booking immediately.
+    - Block POST /api/deliveries/{id}/pickup and POST /api/deliveries/{id}/dropoff if DateTime.Today < delivery.Rental.StartDate.Date with a clear message: "This is an advance booking. You can confirm delivery on the delivery date (<Date>)."
+  - Frontend (CourierDeliveryScreen):
+    - If today < rentalStartDate, display an amber banner ("Advance Booking — Scheduled for <Date>") and disable the Confirm Pickup / Confirm Dropoff buttons with label "Confirm Available on <Date>" until the delivery date arrives.
+
+  5. My Rentals Screen: Track First, Return Only After Delivery
+  - Backend (RentalController.cs -> GET /api/rental/byrenter/{renterId}):
+    - Include deliveryOption, deliveryFee, and deliveryStatus (latest delivery status for that rental).
+  - Frontend (MyRentalsScreen):
+    - For rentals with deliveryOption === "CourierDelivery":
+      - While deliveryStatus !== "Delivered", show the "Track Live Delivery" button (with current status badge like Pending / Assigned / InTransit) and hide the "Tap to Return Item" button.
+      - Once the courier confirms dropoff (deliveryStatus === "Delivered"), show an "Item Delivered" badge and display the "Tap to Return Item" button.
+    - For "SelfPickup" rentals, keep showing "Tap to Return Item" directly when Active. this is my ios friend flow working of delivery screen and also make same UI like that
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Rule 1 — Removed OTP Completely (Backend + Frontend)**:
+     - Removed `PickupOtp`/`DropoffOtp` fields from `DeliveryDtos.cs`, OTP generation from `DeliveriesController.cs` & `RentalController.cs`, and made `POST /api/deliveries/{id}/pickup` and `/dropoff` request bodies optional (`[FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)]`).
+     - Verified zero OTP references across all frontend screens and backend controllers/DTOs.
+     - Replaced OTP steps in `CourierDeliveryScreen.js` with direct 1-tap buttons: Step 1 `"Confirm Pickup & Start Delivery"`, Step 2 `"Confirm Dropoff & Complete Delivery"`.
+  3. **Rule 2 — Product-City Couriers Only, Sorted Nearest First + Full Reverse Geocoding**:
+     - Updated `GET /api/deliveries/couriers/nearby` to filter strictly to `city` (case-insensitive) and sort by `DistanceKm` ascending first, then `IsOnline`, then `IsBusy` (with no dummy rating fallback).
+     - Updated `BookingScreen.js` & `DeliveryTrackingScreen.js` to pass the product's city and pickup coordinates, display a green `"NEAREST"` badge on the `#1` closest courier, auto-select it in `BookingScreen`, keep `"Book for Family / Someone Else?"` (Recipient Name & Phone), and add full street/area/city OpenStreetMap Nominatim reverse geocoding (`reverseGeocodeAddress` in `locationUtils.js` & `LocationMapPicker.js`) when tapping My GPS or pinning on the map.
+  4. **Rule 3 — iOS-Matched Courier Dashboard & Full Notification Text**:
+     - Rebuilt `CourierHomeScreen.js` to match the uploaded iOS reference UI: clean white header (`Courier Partner`, rider name, vehicle/plate, 3 circular icon buttons), full-width green `ONLINE — Receiving Live Delivery Requests` toggle bar, Leaflet radar map with Green Courier + Purple Pickup + Orange Dropoff pins, `Available Delivery Jobs (N)` + `Refresh`, white job cards with green `Rs. X` fee pill, orange `Delivery Date: YYYY-MM-DD (Advance|Today)`, trip/pickup distances, highlighted purple `PICKUP FROM (Owner)` and orange `DROP OFF TO (Recipient/Renter)` boxes, and equal-width `Decline` / `Accept Job` buttons.
+     - Confirmed `NotificationsScreen.js` renders full notification messages without `numberOfLines` truncation.
+  5. **Rule 4 — Advance Booking Delivery Date Lock**:
+     - Backend returns `rentalStartDate` and `rentalEndDate` on all 5 delivery endpoints, allows immediate `POST /accept`, and blocks `/pickup` and `/dropoff` before `Rental.StartDate.Date` with exact message `"This is an advance booking. You can confirm delivery on the delivery date (<Date>)."`.
+     - `CourierDeliveryScreen.js` displays amber `"Advance Booking — Scheduled for <Date>"` banner and disables both confirmation buttons with `"Confirm Available on <Date>"` until the scheduled delivery date.
+  6. **Rule 5 — My Rentals Track First, Return Only After Delivery**:
+     - Backend `GET /api/rental/byrenter/{renterId}` returns `deliveryOption`, `deliveryFee`, and latest `deliveryStatus`.
+     - Updated `MyRentalsScreen.js` (and synced `RentalDetailScreen.js`) so `CourierDelivery` rentals show `"Track Live Delivery"` with live status badge (`Pending`/`Assigned`/`InTransit`) and hide `"Tap to Return Item"` until `deliveryStatus === "Delivered"`, after which an `"Item Delivered"` badge and `"Tap to Return Item"` button appear; `SelfPickup` rentals continue showing `"Tap to Return Item"` directly when Active.
+  7. **End-to-End Verification, Build, Install & Push**:
+     - Passed all live backend API E2E tests (strict city filter, advance booking date lock `400`, 1-tap empty-body pickup/dropoff transitions, and `byrenter` status tracking), built `index.android.bundle` & Android Debug APK (`app-debug.apk`, phone currently unplugged for ADB install), and pushed to `origin/main`.

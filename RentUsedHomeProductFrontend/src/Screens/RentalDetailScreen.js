@@ -311,9 +311,13 @@ export default function RentalDetailScreen() {
               <Truck size={20} color="#FFFFFF" />
             </View>
             <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-              <Text style={styles.deliveryTrackTitle}>Live Courier Tracking</Text>
+              <Text style={styles.deliveryTrackTitle}>
+                {rental.isDeliveredByRider ? "Item Delivered" : "Track Live Delivery"}
+              </Text>
               <Text style={styles.deliveryTrackSubtitle}>
-                View real-time map, rider location & send delivery request
+                {rental.isDeliveredByRider
+                  ? "Courier confirmed dropoff — view delivery details"
+                  : `Status: ${rental.deliveryStatus || "Pending"} • View live rider map`}
               </Text>
             </View>
             <ChevronRight size={20} color="#9333EA" />
@@ -413,7 +417,7 @@ export default function RentalDetailScreen() {
             onPress={() => navigate(`/return-process/${rental.id}`)}
             activeOpacity={0.85}
           >
-            <Text style={styles.returnBtnText}>Return Item</Text>
+            <Text style={styles.returnBtnText}>Tap to Return Item</Text>
           </TouchableOpacity>
         </View>
       )}

@@ -113,8 +113,6 @@ namespace RentUsedHomeProduct_Backend.Controllers
                         r.Delivery.DropoffLatitude,
                         r.Delivery.DropoffLongitude,
                         r.Delivery.DeliveryFee,
-                        r.Delivery.PickupOtp,
-                        r.Delivery.DropoffOtp,
                         r.Delivery.ConditionPhotos,
                         r.Delivery.CourierLatitude,
                         r.Delivery.CourierLongitude,
@@ -174,8 +172,16 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     r.Status,
                     r.DeliveryOption,
                     r.DeliveryFee,
-                    DeliveryId = r.Delivery != null ? (int?)r.Delivery.DeliveryId : null,
-                    DeliveryStatus = r.Delivery != null ? r.Delivery.Status : null,
+                    DeliveryId = _context.Deliveries
+                        .Where(d => d.RentalId == r.RentalId)
+                        .OrderByDescending(d => d.DeliveryId)
+                        .Select(d => (int?)d.DeliveryId)
+                        .FirstOrDefault(),
+                    DeliveryStatus = _context.Deliveries
+                        .Where(d => d.RentalId == r.RentalId)
+                        .OrderByDescending(d => d.DeliveryId)
+                        .Select(d => d.Status)
+                        .FirstOrDefault(),
                     r.ProductRating,
                     OwnerRating = r.OwnerRating ?? r.Owner.AvgOwnerRating,
                     r.ProductReview,
@@ -375,10 +381,6 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 var owner = await _context.Users.FindAsync(dto.OwnerId);
                 var renter = await _context.Users.FindAsync(dto.RenterId);
 
-                var rand = new Random();
-                var pickupOtp = rand.Next(1000, 9999).ToString();
-                var dropoffOtp = rand.Next(1000, 9999).ToString();
-
                 var pickupLat = dto.PickupLat ?? product.Latitude ?? owner?.CurrentLatitude;
                 var pickupLng = dto.PickupLng ?? product.Longitude ?? owner?.CurrentLongitude;
                 var dropoffLat = dto.DeliveryLat ?? renter?.CurrentLatitude;
@@ -411,8 +413,6 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     DropoffLongitude = dropoffLng,
                     DistanceKm = tripDistanceKm,
                     DeliveryFee = deliveryFee,
-                    PickupOtp = pickupOtp,
-                    DropoffOtp = dropoffOtp,
                     RecipientName = dto.BookedForOther && !string.IsNullOrWhiteSpace(dto.RecipientName)
                         ? dto.RecipientName.Trim()
                         : renter?.Username,
@@ -427,7 +427,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 await _context.SaveChangesAsync();
                 createdDeliveryId = delivery.DeliveryId;
 
-                // Targeted delivery service requests (1 or more couriers chosen by renter, OR all nearby couriers)
+                // Targeted delivery service requests (1 or more couriers chosen by renter, OR product-city couriers)
                 List<int> targetCourierIds = new List<int>();
                 if (dto.RequestedCourierIds != null && dto.RequestedCourierIds.Any())
                 {
@@ -440,9 +440,13 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
                 if (!targetCourierIds.Any())
                 {
-                    // Fallback: send request to all available Courier users
-                    targetCourierIds = await _context.Users
-                        .Where(u => u.Role == "Courier" && u.UserId != dto.RenterId)
+                    var productCity = (owner?.City ?? "").Trim().ToLower();
+                    var fallbackQuery = _context.Users.Where(u => u.Role == "Courier" && u.UserId != dto.RenterId);
+                    if (!string.IsNullOrWhiteSpace(productCity))
+                    {
+                        fallbackQuery = fallbackQuery.Where(u => u.City != null && u.City.Trim().ToLower() == productCity);
+                    }
+                    targetCourierIds = await fallbackQuery
                         .Select(u => u.UserId)
                         .ToListAsync();
                 }

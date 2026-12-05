@@ -28,7 +28,7 @@ import {
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
 import api, { IMAGE_BASE_URL } from "../utils/api";
-import { fetchUserCurrentLocation } from "../utils/locationUtils";
+import { PAKISTANI_CITIES_COORDS, fetchUserCurrentLocation, getCityCoords } from "../utils/locationUtils";
 
 const { width } = Dimensions.get("window");
 
@@ -47,19 +47,39 @@ export default function DeliveryTrackingScreen() {
 
   useEffect(() => {
     fetchTrackingData();
-    loadNearbyCouriers();
     const interval = setInterval(() => {
       fetchTrackingData(false);
     }, 8000);
     return () => clearInterval(interval);
   }, [id]);
 
-  const loadNearbyCouriers = async () => {
+  const resolveCityFromDelivery = (data) => {
+    if (data?.owner?.city && data.owner.city.trim()) return data.owner.city.trim();
+    const addr = (data?.pickupAddress || "").toLowerCase();
+    for (const [key, val] of Object.entries(PAKISTANI_CITIES_COORDS)) {
+      if (addr.includes(key)) return val.name;
+    }
+    return "Rawalpindi";
+  };
+
+  useEffect(() => {
+    if (deliveryData && deliveryData.status === "Pending") {
+      loadNearbyCouriers(deliveryData);
+    }
+  }, [deliveryData?.deliveryId, deliveryData?.status]);
+
+  const loadNearbyCouriers = async (data) => {
     try {
-      const loc = await fetchUserCurrentLocation("Rawalpindi");
-      const lat = loc?.latitude || 33.5973;
-      const lng = loc?.longitude || 73.0479;
-      const res = await api.get(`/deliveries/couriers/nearby?lat=${lat}&lng=${lng}&userLat=${lat}&userLng=${lng}`);
+      const targetCity = resolveCityFromDelivery(data);
+      const fallback = getCityCoords(targetCity);
+      const pLat = data?.pickupLatitude || fallback.latitude;
+      const pLng = data?.pickupLongitude || fallback.longitude;
+      const loc = await fetchUserCurrentLocation(targetCity);
+      const uLat = loc?.latitude || pLat;
+      const uLng = loc?.longitude || pLng;
+      const res = await api.get(
+        `/deliveries/couriers/nearby?lat=${pLat}&lng=${pLng}&userLat=${uLat}&userLng=${uLng}&city=${encodeURIComponent(targetCity)}`
+      );
       setNearbyCouriers((res.data || []).filter((c) => c.userId !== userId));
     } catch (e) {}
   };
@@ -184,7 +204,7 @@ export default function DeliveryTrackingScreen() {
 
           // Renter Dropoff Pin
           var dropIcon = L.divIcon({
-            html: '<div style="background-color: #EF4444; color: white; width: 30px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 14px; border: 2px solid white;">🎯</div>',
+            html: '<div style="background-color: #F97316; color: white; width: 30px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 14px; border: 2px solid white;">📍</div>',
             iconSize: [30, 30],
             iconAnchor: [15, 15]
           });
@@ -334,14 +354,14 @@ export default function DeliveryTrackingScreen() {
             {isRenter && nearbyCouriers.length > 0 && (
               <View style={{ width: "100%", borderTopWidth: 1, borderTopColor: "#F3F4F6", paddingTop: 10 }}>
                 <Text style={{ fontSize: 12, fontWeight: "700", color: "#6D28D9", marginBottom: 6 }}>
-                  Nearby Delivery Services (Live GPS Distance):
+                  {resolveCityFromDelivery(deliveryData)} Delivery Services (Nearest First):
                 </Text>
-                {nearbyCouriers.map((c) => {
+                {nearbyCouriers.map((c, idx) => {
                   const alreadyPending = (deliveryData.sentRequests || []).some(
                     (r) => r.courierId === c.userId && r.status === "Pending"
                   );
                   const isSendingThis = sendingCourierId === c.userId;
-                  const distVal = c.distanceFromUserKm ?? c.distanceKm;
+                  const distVal = c.distanceKm ?? c.distanceFromUserKm;
                   return (
                     <View
                       key={c.userId}
@@ -357,12 +377,19 @@ export default function DeliveryTrackingScreen() {
                       }}
                     >
                       <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#111827" }}>
-                          {c.username} • {c.vehicleType}
-                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: "#111827" }}>
+                            {c.username} • {c.vehicleType}
+                          </Text>
+                          {idx === 0 && (
+                            <View style={{ backgroundColor: "#DCFCE7", borderWidth: 1, borderColor: "#86EFAC", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
+                              <Text style={{ fontSize: 9, fontWeight: "800", color: "#15803D" }}>NEAREST</Text>
+                            </View>
+                          )}
+                        </View>
                         <Text style={{ fontSize: 11, color: "#4338CA", fontWeight: "600", marginTop: 2 }} numberOfLines={1}>
-                          📍 {c.city || "Nearby"}
-                          {distVal !== null && distVal !== undefined ? ` • ${Number(distVal).toFixed(1)} km from you (GPS)` : ""}
+                          📍 {c.city || resolveCityFromDelivery(deliveryData)}
+                          {distVal !== null && distVal !== undefined ? ` • ${Number(distVal).toFixed(1)} km from pickup` : ""}
                         </Text>
                       </View>
                       <TouchableOpacity

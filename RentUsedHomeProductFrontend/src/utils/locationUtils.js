@@ -162,3 +162,80 @@ export const calculateDistanceKm = (lat1, lon1, lat2, lon2) => {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c * 10) / 10;
 };
+
+// Reverse-geocode GPS coordinates into full street / area / city address via OpenStreetMap Nominatim
+export const reverseGeocodeAddress = async (lat, lng, fallbackCity = "Rawalpindi") => {
+  if (lat == null || lng == null) {
+    return `${fallbackCity || "Rawalpindi"}, Pakistan`;
+  }
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+      {
+        headers: {
+          "User-Agent": "RentUsedProductsApp/1.0",
+          "Accept-Language": "en",
+        },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timeoutId);
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data?.address || {};
+      const streetPart = [
+        addr.house_number,
+        addr.road || addr.pedestrian || addr.residential || addr.footway || addr.path,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      const areaPart =
+        addr.neighbourhood ||
+        addr.suburb ||
+        addr.quarter ||
+        addr.hamlet ||
+        addr.village ||
+        addr.city_district ||
+        "";
+      const cityPart =
+        addr.city ||
+        addr.town ||
+        addr.municipality ||
+        addr.state_district ||
+        addr.county ||
+        "";
+
+      const parts = [];
+      [streetPart, areaPart, cityPart].forEach((p) => {
+        const clean = (p || "").trim();
+        if (clean && !parts.some((existing) => existing.toLowerCase() === clean.toLowerCase())) {
+          parts.push(clean);
+        }
+      });
+
+      if (parts.length >= 2) {
+        return parts.join(", ");
+      }
+      if (data?.display_name) {
+        const displayParts = data.display_name
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 3);
+        if (displayParts.length > 0) {
+          return displayParts.join(", ");
+        }
+      }
+      if (parts.length === 1) {
+        return parts[0];
+      }
+    }
+  } catch (err) {
+    console.warn("Reverse geocoding failed:", err?.message);
+  }
+  const cityCoord = getCityCoords(fallbackCity);
+  return `${cityCoord.name}, Pakistan`;
+};

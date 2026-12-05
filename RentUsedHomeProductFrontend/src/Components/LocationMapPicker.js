@@ -19,6 +19,7 @@ import {
   getCityCoords,
   requestLocationPermission,
   fetchUserCurrentLocation,
+  reverseGeocodeAddress,
 } from "../utils/locationUtils";
 
 const { width } = Dimensions.get("window");
@@ -95,13 +96,12 @@ export default function LocationMapPicker({
     setIsLocating(true);
     setLocateStatus(isAuto ? "Acquiring GPS location..." : "Finding your exact location...");
 
-    // 1. Proactively resolve location in React Native
+    // 1. Proactively resolve location in React Native & reverse-geocode full street/area/city
     try {
       const loc = await fetchUserCurrentLocation(initialLocation?.city || "Rawalpindi");
       if (loc && loc.latitude && loc.longitude) {
         setSelectedLat(loc.latitude);
         setSelectedLng(loc.longitude);
-        setAddress(loc.address || `${loc.city}, Pakistan`);
         if (webViewRef.current) {
           webViewRef.current.postMessage(
             JSON.stringify({
@@ -112,6 +112,7 @@ export default function LocationMapPicker({
             })
           );
         }
+        await fetchAddress(loc.latitude, loc.longitude);
         setLocateStatus("Location updated to your current position");
         setTimeout(() => setLocateStatus(""), 3000);
       }
@@ -351,41 +352,10 @@ export default function LocationMapPicker({
     `;
   }, [visible, mode]);
 
-  // Reverse Geocode coordinates to human-readable address
+  // Reverse Geocode coordinates to full street / area / city address
   const fetchAddress = async (lat, lng) => {
-    try {
-      // Find nearest preset first for instant feedback
-      let closestPreset = null;
-      let minDistance = 999999;
-      QUICK_AREAS.forEach((q) => {
-        const d = Math.hypot(q.lat - lat, q.lng - lng);
-        if (d < minDistance) {
-          minDistance = d;
-          closestPreset = q;
-        }
-      });
-
-      if (minDistance < 0.015 && closestPreset) {
-        setAddress(closestPreset.name);
-        return;
-      }
-
-      // Reverse geocode via OSM Nominatim
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`,
-        { headers: { "User-Agent": "RentUsedProductsApp/1.0" } }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const suburb = data.address?.suburb || data.address?.neighbourhood || data.address?.road || data.address?.residential;
-        const city = data.address?.city || data.address?.town || data.address?.county || "Rawalpindi";
-        const formatted = suburb ? `${suburb}, ${city}` : (data.display_name?.split(",").slice(0, 3).join(",") || city);
-        setAddress(formatted);
-      }
-    } catch {
-      // Fallback
-      setAddress(lat > 33.65 ? "Islamabad, Pakistan" : "Rawalpindi, Pakistan");
-    }
+    const resolved = await reverseGeocodeAddress(lat, lng, initialLocation?.city || "Rawalpindi");
+    setAddress(resolved);
   };
 
   // Handle messages from WebView
@@ -401,6 +371,13 @@ export default function LocationMapPicker({
       } else if (data.type === "LOCATE_RESULT") {
         setIsLocating(false);
         if (data.success) {
+          if (data.lat && data.lng) {
+            const lat = parseFloat(Number(data.lat).toFixed(5));
+            const lng = parseFloat(Number(data.lng).toFixed(5));
+            setSelectedLat(lat);
+            setSelectedLng(lng);
+            fetchAddress(lat, lng);
+          }
           setLocateStatus("Location updated to your current GPS position");
           setTimeout(() => setLocateStatus(""), 3500);
         } else {
@@ -459,7 +436,12 @@ export default function LocationMapPicker({
         if (data && data.length > 0) {
           const lat = parseFloat(data[0].lat);
           const lng = parseFloat(data[0].lon);
-          const name = data[0].display_name.split(",").slice(0, 2).join(",");
+          const name = data[0].display_name
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 3)
+            .join(", ");
           setSelectedLat(lat);
           setSelectedLng(lng);
           setAddress(name);

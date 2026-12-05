@@ -23,13 +23,11 @@ namespace RentUsedHomeProduct_Backend.DTOs
 
     public class PickupDeliveryDto
     {
-        public string? PickupOtp { get; set; }
         public string? ConditionPhotos { get; set; } // JSON string or URLs
     }
 
     public class DropoffDeliveryDto
     {
-        public string? DropoffOtp { get; set; }
     }
 
     public class CourierStatusDto

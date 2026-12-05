@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using RentUsedHomeProduct_Backend.Data;
 using RentUsedHomeProduct_Backend.DTOs;
@@ -29,9 +30,17 @@ namespace RentUsedHomeProduct_Backend.Controllers
             [FromQuery] double? userLng,
             [FromQuery] string? city)
         {
-            var couriers = await _context.Users
-                .Where(u => u.Role == "Courier")
-                .ToListAsync();
+            var couriersQuery = _context.Users
+                .Where(u => u.Role == "Courier");
+
+            if (!string.IsNullOrWhiteSpace(city))
+            {
+                var normalizedCity = city.Trim().ToLower();
+                couriersQuery = couriersQuery.Where(u =>
+                    u.City != null && u.City.Trim().ToLower() == normalizedCity);
+            }
+
+            var couriers = await couriersQuery.ToListAsync();
 
             var activeCourierIds = (await _context.Deliveries
                 .Where(d => d.CourierId.HasValue && d.Status != "Delivered" && d.Status != "Cancelled")
@@ -78,16 +87,16 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     c.IsOnline,
                     IsBusy = activeCourierIds.Contains(c.UserId),
                     CompletedDeliveries = completedCounts.ContainsKey(c.UserId) ? completedCounts[c.UserId] : 0,
-                    Rating = c.AvgOwnerRating ?? 4.8,
+                    Rating = c.AvgOwnerRating ?? 0,
                     Latitude = cLat,
                     Longitude = cLng,
                     DistanceKm = distKm,
                     DistanceFromUserKm = distFromUserKm
                 };
             })
-            .OrderByDescending(c => c.IsOnline)
+            .OrderBy(c => c.DistanceKm ?? c.DistanceFromUserKm ?? 999999)
+            .ThenByDescending(c => c.IsOnline)
             .ThenBy(c => c.IsBusy)
-            .ThenBy(c => c.DistanceKm ?? c.DistanceFromUserKm ?? 999999)
             .ToList();
 
             return Ok(result);
@@ -745,18 +754,6 @@ namespace RentUsedHomeProduct_Backend.Controllers
             delivery.CourierId = dto.CourierId;
             delivery.Status = "Assigned";
 
-            // If OTPs not already generated, generate now
-            if (string.IsNullOrEmpty(delivery.PickupOtp))
-            {
-                var rand = new Random();
-                delivery.PickupOtp = rand.Next(1000, 9999).ToString();
-            }
-            if (string.IsNullOrEmpty(delivery.DropoffOtp))
-            {
-                var rand = new Random();
-                delivery.DropoffOtp = rand.Next(1000, 9999).ToString();
-            }
-
             // Set initial courier GPS location
             if (courier.CurrentLatitude.HasValue && courier.CurrentLongitude.HasValue)
             {
@@ -858,11 +855,13 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // CONFIRM PICKUP (By Courier — No OTP Required; Enforces Advance Booking StartDate!)
+        // CONFIRM PICKUP (By Courier — Direct 1-Tap, Optional Body, Advance Booking Date Lock)
         // POST: api/deliveries/{id}/pickup
         // =====================
         [HttpPost("{id}/pickup")]
-        public async Task<IActionResult> ConfirmPickup(int id, [FromBody] PickupDeliveryDto? dto = null)
+        public async Task<IActionResult> ConfirmPickup(
+            int id,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] PickupDeliveryDto? dto = null)
         {
             var delivery = await _context.Deliveries
                 .Include(d => d.Rental)
@@ -875,12 +874,12 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (delivery.Status != "Assigned" && delivery.Status != "HeadingToPickup")
                 return BadRequest(new { message = "Delivery is not ready for pickup!" });
 
-            // Advance Booking Date Gate: Rider can accept early, but CANNOT confirm pickup before the rental's scheduled StartDate!
+            // Advance Booking Date Gate: Rider can accept early, but CANNOT confirm pickup before delivery date
             if (delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date)
             {
                 return BadRequest(new
                 {
-                    message = $"Scheduled advance delivery is for {delivery.Rental.StartDate:MMM dd, yyyy}. You have accepted the request, but pickup can only be confirmed on {delivery.Rental.StartDate:MMM dd, yyyy}!"
+                    message = $"This is an advance booking. You can confirm delivery on the delivery date ({delivery.Rental.StartDate:yyyy-MM-dd})."
                 });
             }
 
@@ -910,11 +909,13 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // CONFIRM DROPOFF (By Courier — No OTP Required; Enforces Advance Booking StartDate & Unlocks Return!)
+        // CONFIRM DROPOFF (By Courier — Direct 1-Tap, Optional Body, Advance Booking Date Lock)
         // POST: api/deliveries/{id}/dropoff
         // =====================
         [HttpPost("{id}/dropoff")]
-        public async Task<IActionResult> ConfirmDropoff(int id, [FromBody] DropoffDeliveryDto? dto = null)
+        public async Task<IActionResult> ConfirmDropoff(
+            int id,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DropoffDeliveryDto? dto = null)
         {
             var delivery = await _context.Deliveries
                 .Include(d => d.Rental)
@@ -927,12 +928,12 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (delivery.Status != "InTransit" && delivery.Status != "PickedUp")
                 return BadRequest(new { message = "Delivery is not in transit!" });
 
-            // Advance Booking Date Gate: Cannot confirm delivery before the rental's scheduled StartDate!
+            // Advance Booking Date Gate: Cannot confirm delivery before delivery date
             if (delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date)
             {
                 return BadRequest(new
                 {
-                    message = $"Scheduled advance delivery is for {delivery.Rental.StartDate:MMM dd, yyyy}. Delivery can only be confirmed on {delivery.Rental.StartDate:MMM dd, yyyy}!"
+                    message = $"This is an advance booking. You can confirm delivery on the delivery date ({delivery.Rental.StartDate:yyyy-MM-dd})."
                 });
             }
 

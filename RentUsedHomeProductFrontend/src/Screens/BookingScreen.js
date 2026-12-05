@@ -21,7 +21,13 @@ import { useDateFilter } from "../context/DateFilterContext";
 import { useUser } from "../context/UserContext";
 import axios from "axios";
 import { API_URL } from "../utils/api";
-import { fetchUserCurrentLocation, getCityCoords, calculateDistanceKm } from "../utils/locationUtils";
+import {
+  PAKISTANI_CITIES_COORDS,
+  fetchUserCurrentLocation,
+  getCityCoords,
+  calculateDistanceKm,
+  reverseGeocodeAddress,
+} from "../utils/locationUtils";
 import LocationMapPicker from "../Components/LocationMapPicker";
 
 const { width } = Dimensions.get("window");
@@ -72,12 +78,48 @@ export default function BookingScreen() {
   const [nearbyCouriers, setNearbyCouriers] = useState([]);
   const [selectedCourierIds, setSelectedCourierIds] = useState([]);
   const [loadingCouriers, setLoadingCouriers] = useState(false);
+  const [locatingDropoffGps, setLocatingDropoffGps] = useState(false);
+
+  const resolveProductCity = (prod) => {
+    if (prod?.owner?.city && prod.owner.city.trim()) {
+      return prod.owner.city.trim();
+    }
+    if (prod?.location) {
+      const lower = prod.location.toLowerCase();
+      for (const [key, val] of Object.entries(PAKISTANI_CITIES_COORDS)) {
+        if (lower.includes(key)) return val.name;
+      }
+    }
+    return userCity || "Rawalpindi";
+  };
+
+  const productCity = resolveProductCity(product);
+
+  const handleUseMyGpsForDropoff = async () => {
+    try {
+      setLocatingDropoffGps(true);
+      const liveLoc = await fetchUserCurrentLocation(userCity || productCity);
+      const lat = liveLoc?.latitude || getCityCoords(userCity || productCity).latitude;
+      const lng = liveLoc?.longitude || getCityCoords(userCity || productCity).longitude;
+      setDeviceGpsLat(lat);
+      setDeviceGpsLng(lng);
+      setUserGpsLat(lat);
+      setUserGpsLng(lng);
+      setGpsSourceLabel(liveLoc?.source === "gps" ? "Live GPS" : "GPS / Network");
+      const fullAddr = await reverseGeocodeAddress(lat, lng, liveLoc?.city || userCity || productCity);
+      setDeliveryAddress(fullAddr);
+    } catch (err) {
+      console.warn("Dropoff My GPS failed:", err?.message);
+    } finally {
+      setLocatingDropoffGps(false);
+    }
+  };
 
   const loadNearbyCouriersWithGps = async (customPickupLat, customPickupLng, customCity) => {
     try {
       setLoadingCouriers(true);
 
-      // 1. Always capture User's Live Device GPS to show each rider's distance FROM USER
+      // 1. Capture User's Live Device GPS
       let uLat = deviceGpsLat;
       let uLng = deviceGpsLng;
       if (!uLat || !uLng) {
@@ -86,13 +128,20 @@ export default function BookingScreen() {
         uLng = liveLoc?.longitude || getCityCoords(userCity || "Rawalpindi").longitude;
         setDeviceGpsLat(uLat);
         setDeviceGpsLng(uLng);
-        setGpsSourceLabel(liveLoc?.source === "gps" ? "Live GPS" : liveLoc?.source === "ip" ? "GPS / Network" : `${userCity || "Rawalpindi"} GPS`);
+        setGpsSourceLabel(
+          liveLoc?.source === "gps"
+            ? "Live GPS"
+            : liveLoc?.source === "network_gps"
+              ? "GPS / Network"
+              : `${userCity || "Rawalpindi"} GPS`
+        );
       }
 
-      // 2. Anchor nearby search to Selected Pickup Location (or product location / user GPS)
-      let targetCity = customCity || product?.owner?.city || userCity || "Rawalpindi";
-      let pLat = customPickupLat || pickupLat || product?.latitude || uLat;
-      let pLng = customPickupLng || pickupLng || product?.longitude || uLng;
+      // 2. Strictly pass PRODUCT'S city and pickup coordinates so only product-city couriers return (nearest first)
+      const targetCity = customCity || resolveProductCity(product);
+      const cityFallback = getCityCoords(targetCity);
+      const pLat = customPickupLat || pickupLat || product?.latitude || cityFallback.latitude;
+      const pLng = customPickupLng || pickupLng || product?.longitude || cityFallback.longitude;
 
       if (!userGpsLat || !userGpsLng) {
         setUserGpsLat(uLat);
@@ -104,8 +153,13 @@ export default function BookingScreen() {
       );
       const list = (res.data || []).filter((c) => c.userId !== userId);
       setNearbyCouriers(list);
-      if (selectedCourierIds.length === 0 && list.length > 0) {
-        setSelectedCourierIds([list[0].userId]);
+      if (list.length > 0) {
+        setSelectedCourierIds((prev) => {
+          const stillValid = prev.filter((cid) => list.some((c) => c.userId === cid));
+          return stillValid.length > 0 ? stillValid : [list[0].userId];
+        });
+      } else {
+        setSelectedCourierIds([]);
       }
     } catch (err) {
       console.warn("Failed fetching nearby couriers:", err?.message);
@@ -115,10 +169,16 @@ export default function BookingScreen() {
   };
 
   React.useEffect(() => {
-    if (deliveryOption === "CourierDelivery") {
-      loadNearbyCouriersWithGps();
+    if (deliveryOption === "CourierDelivery" && product) {
+      const pCity = resolveProductCity(product);
+      const fallback = getCityCoords(pCity);
+      loadNearbyCouriersWithGps(
+        pickupLat || product.latitude || fallback.latitude,
+        pickupLng || product.longitude || fallback.longitude,
+        pCity
+      );
     }
-  }, [deliveryOption, userCity, product?.productId]);
+  }, [deliveryOption, product?.productId]);
 
   const toggleCourierSelection = (courierId) => {
     setSelectedCourierIds((prev) =>
@@ -599,21 +659,37 @@ export default function BookingScreen() {
                   </View>
                 </View>
 
-                {/* DROPOFF LOCATION (Editable + Pin Dropoff on Map!) */}
+                {/* DROPOFF LOCATION (Editable + My GPS + Pin Dropoff on Map!) */}
                 <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 12 }}>
-                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#10B981", marginRight: 8, marginTop: 7 }} />
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#F97316", marginRight: 8, marginTop: 7 }} />
                   <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 8 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "800", color: "#047857", flex: 1 }} numberOfLines={1}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 6 }}>
+                      <Text style={{ fontSize: 10, fontWeight: "800", color: "#C2410C", flex: 1 }} numberOfLines={1}>
                         DROPOFF LOCATION
                       </Text>
-                      <TouchableOpacity
-                        style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#059669", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
-                        onPress={() => setShowDropoffMap(true)}
-                      >
-                        <MapPin size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
-                        <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>Select on Map</Text>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <TouchableOpacity
+                          style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#2563EB", paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8 }}
+                          onPress={handleUseMyGpsForDropoff}
+                          disabled={locatingDropoffGps}
+                        >
+                          {locatingDropoffGps ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <>
+                              <Navigation size={11} color="#FFFFFF" style={{ marginRight: 3 }} />
+                              <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>My GPS</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#EA580C", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8 }}
+                          onPress={() => setShowDropoffMap(true)}
+                        >
+                          <MapPin size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
+                          <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>Pin on Map</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                     <TextInput
                       style={styles.deliveryAddressInput}
@@ -623,7 +699,7 @@ export default function BookingScreen() {
                       placeholderTextColor="#9CA3AF"
                     />
                     {userGpsLat && userGpsLng && (
-                      <Text style={{ fontSize: 10, color: "#059669", marginTop: 4 }}>
+                      <Text style={{ fontSize: 10, color: "#EA580C", marginTop: 4 }}>
                         📌 Dropoff GPS: {Number(userGpsLat).toFixed(4)}, {Number(userGpsLng).toFixed(4)}
                       </Text>
                     )}
@@ -681,12 +757,12 @@ export default function BookingScreen() {
                 )}
               </View>
 
-              {/* Nearby Delivery Service Users List (Live GPS Distance From User + Send Button on Each Rider!) */}
+              {/* Nearby Delivery Service Users List (Product-City Only, Sorted Nearest First!) */}
               <View style={styles.courierListHeader}>
-                <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
                   <Navigation size={14} color="#9333EA" style={{ marginRight: 6 }} />
-                  <Text style={styles.courierListTitle}>
-                    Nearby Delivery Services ({nearbyCouriers.length})
+                  <Text style={styles.courierListTitle} numberOfLines={1}>
+                    {productCity} Delivery Services ({nearbyCouriers.length})
                   </Text>
                 </View>
                 {nearbyCouriers.length > 1 && (
@@ -708,12 +784,12 @@ export default function BookingScreen() {
                 </Text>
                 <TouchableOpacity
                   onPress={async () => {
-                    const fresh = await fetchUserCurrentLocation(userCity || "Rawalpindi");
+                    const fresh = await fetchUserCurrentLocation(userCity || productCity);
                     if (fresh) {
                       setDeviceGpsLat(fresh.latitude);
                       setDeviceGpsLng(fresh.longitude);
                       setGpsSourceLabel(fresh.source === "gps" ? "Live GPS" : "GPS Refreshed");
-                      loadNearbyCouriersWithGps(pickupLat, pickupLng, product?.owner?.city || userCity);
+                      loadNearbyCouriersWithGps(pickupLat, pickupLng, productCity);
                     }
                   }}
                 >
@@ -722,32 +798,32 @@ export default function BookingScreen() {
               </View>
 
               <Text style={styles.courierHelperText}>
-                Tap <Text style={{ fontWeight: "700", color: "#7C3AED" }}>Send</Text> on 1 or more nearby riders. The first rider to accept takes the job and the request disappears from all other riders!
+                Showing couriers in <Text style={{ fontWeight: "700", color: "#111827" }}>{productCity}</Text>, sorted nearest to pickup first. Tap <Text style={{ fontWeight: "700", color: "#7C3AED" }}>Send</Text> on 1 or more riders.
               </Text>
 
               {loadingCouriers ? (
                 <View style={{ paddingVertical: 14, alignItems: "center" }}>
                   <ActivityIndicator size="small" color="#9333EA" />
                   <Text style={{ fontSize: 11, color: "#6B7280", marginTop: 4 }}>
-                    Fetching live GPS & nearby delivery riders...
+                    Finding nearest couriers in {productCity}...
                   </Text>
                 </View>
               ) : nearbyCouriers.length === 0 ? (
                 <Text style={{ fontSize: 12, color: "#9CA3AF", fontStyle: "italic", paddingVertical: 8 }}>
-                  No delivery partners registered nearby yet. Your request will broadcast automatically.
+                  No delivery partners registered in {productCity} yet.
                 </Text>
               ) : (
-                nearbyCouriers.map((c) => {
+                nearbyCouriers.map((c, idx) => {
                   const isSelected = selectedCourierIds.includes(c.userId);
-                  // Calculate live GPS distance FROM USER (fallback to backend distanceFromUserKm / distanceKm)
-                  const distFromUser =
-                    deviceGpsLat && deviceGpsLng && c.latitude && c.longitude
-                      ? calculateDistanceKm(deviceGpsLat, deviceGpsLng, c.latitude, c.longitude)
-                      : (c.distanceFromUserKm ?? c.distanceKm);
+                  const isNearest = idx === 0;
                   const distFromPickup =
                     pickupLat && pickupLng && c.latitude && c.longitude
                       ? calculateDistanceKm(pickupLat, pickupLng, c.latitude, c.longitude)
                       : c.distanceKm;
+                  const distFromUser =
+                    deviceGpsLat && deviceGpsLng && c.latitude && c.longitude
+                      ? calculateDistanceKm(deviceGpsLat, deviceGpsLng, c.latitude, c.longitude)
+                      : c.distanceFromUserKm;
 
                   return (
                     <View
@@ -755,8 +831,13 @@ export default function BookingScreen() {
                       style={[styles.courierRowCard, isSelected && styles.courierRowCardActive]}
                     >
                       <View style={{ flex: 1, marginRight: 8 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                           <Text style={styles.courierName} numberOfLines={1}>{c.username}</Text>
+                          {isNearest && (
+                            <View style={styles.nearestBadge}>
+                              <Text style={styles.nearestBadgeText}>NEAREST</Text>
+                            </View>
+                          )}
                           <View
                             style={[
                               styles.onlineDot,
@@ -771,14 +852,14 @@ export default function BookingScreen() {
                           {c.vehicleType} ({c.vehiclePlate}) • ⭐ {c.rating != null && Number(c.rating) > 0 ? Number(c.rating).toFixed(1) : "New"}
                         </Text>
                         <Text style={{ fontSize: 11, color: "#4338CA", fontWeight: "600", marginTop: 3 }}>
-                          📍 {c.city || "Nearby"}
-                          {distFromUser !== null && distFromUser !== undefined
-                            ? ` • ${distFromUser} km from you (GPS)`
+                          📍 {c.city || productCity}
+                          {distFromPickup !== null && distFromPickup !== undefined
+                            ? ` • ${distFromPickup} km from pickup`
                             : ""}
                         </Text>
-                        {distFromPickup !== null && distFromPickup !== undefined && distFromPickup !== distFromUser && (
+                        {distFromUser !== null && distFromUser !== undefined && distFromUser !== distFromPickup && (
                           <Text style={{ fontSize: 10, color: "#6B7280", marginTop: 1 }}>
-                            📦 {distFromPickup} km from pickup point
+                            📡 {distFromUser} km from you (GPS)
                           </Text>
                         )}
                       </View>
@@ -1080,8 +1161,8 @@ export default function BookingScreen() {
           setPickupAddress(loc.address);
           setPickupLat(loc.latitude);
           setPickupLng(loc.longitude);
-          // Re-fetch delivery riders near the newly selected pickup point!
-          loadNearbyCouriersWithGps(loc.latitude, loc.longitude, loc.city || product?.owner?.city || userCity);
+          // Re-fetch product-city delivery riders sorted nearest to updated pickup point
+          loadNearbyCouriersWithGps(loc.latitude, loc.longitude, productCity);
         }}
         mode="select"
         autoLocate={false}
@@ -1092,16 +1173,16 @@ export default function BookingScreen() {
         visible={showDropoffMap}
         onClose={() => setShowDropoffMap(false)}
         initialLocation={{
-          latitude: userGpsLat || pickupLat || product?.latitude || getCityCoords(product?.owner?.city || userCity).latitude,
-          longitude: userGpsLng || pickupLng || product?.longitude || getCityCoords(product?.owner?.city || userCity).longitude,
-          address: deliveryAddress || product?.location || `${product?.owner?.city || "Rawalpindi"}, Pakistan`,
-          city: product?.owner?.city || userCity || "Rawalpindi",
+          latitude: userGpsLat || pickupLat || product?.latitude || getCityCoords(productCity).latitude,
+          longitude: userGpsLng || pickupLng || product?.longitude || getCityCoords(productCity).longitude,
+          address: deliveryAddress || product?.location || `${productCity}, Pakistan`,
+          city: productCity,
         }}
         onSelectLocation={(loc) => {
           setDeliveryAddress(loc.address);
           setUserGpsLat(loc.latitude);
           setUserGpsLng(loc.longitude);
-          loadNearbyCouriersWithGps(pickupLat || loc.latitude, pickupLng || loc.longitude, product?.owner?.city || userCity);
+          loadNearbyCouriersWithGps(pickupLat || product?.latitude, pickupLng || product?.longitude, productCity);
         }}
         mode="select"
         autoLocate={false}
@@ -1564,6 +1645,20 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#111827",
     flexShrink: 1,
+  },
+  nearestBadge: {
+    backgroundColor: "#DCFCE7",
+    borderWidth: 1,
+    borderColor: "#86EFAC",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  nearestBadgeText: {
+    fontSize: 9,
+    fontWeight: "800",
+    color: "#15803D",
+    letterSpacing: 0.4,
   },
   onlineDot: {
     width: 7,

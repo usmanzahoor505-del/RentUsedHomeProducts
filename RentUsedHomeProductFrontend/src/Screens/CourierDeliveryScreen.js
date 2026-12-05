@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -16,10 +16,12 @@ import {
   ArrowLeft,
   Phone,
   CheckCircle2,
-  ShieldCheck,
   Navigation,
   Package,
   AlertCircle,
+  ArrowUp,
+  MapPin,
+  Calendar,
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
@@ -28,25 +30,16 @@ import api, { IMAGE_BASE_URL } from "../utils/api";
 export default function CourierDeliveryScreen() {
   const navigate = useNavigate();
   const { id } = useParams(); // deliveryId
-  const { userId, userName, courierLat, courierLng, setCourierLat, setCourierLng } = useUser();
+  const { userId, courierLat, courierLng, setCourierLat, setCourierLng } = useUser();
 
   const [delivery, setDelivery] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [isGpsStreaming, setIsGpsStreaming] = useState(true);
-
-  // 3-Point Condition Photos (Proof to prevent disputes)
-  const [photos, setPhotos] = useState([
-    "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=500&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1541807084-5c52b6b3adef?w=500&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=500&auto=format&fit=crop",
-  ]);
 
   const webViewRef = useRef(null);
 
   useEffect(() => {
     fetchDeliveryDetails();
-    // Auto-stream GPS periodically
     const interval = setInterval(() => {
       streamLiveLocation();
     }, 10000);
@@ -71,19 +64,11 @@ export default function CourierDeliveryScreen() {
     const lat = customLat || courierLat || delivery.courierLatitude || delivery.pickupLatitude || 33.5973;
     const lng = customLng || courierLng || delivery.courierLongitude || delivery.pickupLongitude || 73.0479;
     try {
-      await api.post(`/deliveries/${id}/location`, {
-        latitude: lat,
-        longitude: lng,
-      });
+      await api.post(`/deliveries/${id}/location`, { latitude: lat, longitude: lng });
       if (userId) {
-        await api.put(`/users/${userId}/location`, {
-          latitude: lat,
-          longitude: lng,
-        });
+        await api.put(`/users/${userId}/location`, { latitude: lat, longitude: lng });
       }
-    } catch (e) {
-      // Background non-critical
-    }
+    } catch (e) {}
   };
 
   const handleWebViewMessage = (event) => {
@@ -110,12 +95,10 @@ export default function CourierDeliveryScreen() {
   };
 
   const handleOpenMaps = (address, lat, lng) => {
-    let url = "";
-    if (lat && lng) {
-      url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-    } else {
-      url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address || "Pakistan")}`;
-    }
+    const url =
+      lat && lng
+        ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+        : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address || "Pakistan")}`;
     Linking.openURL(url).catch(() => {
       Alert.alert("Error", "Cannot open maps.");
     });
@@ -133,22 +116,19 @@ export default function CourierDeliveryScreen() {
     return false;
   })();
 
-  // Step 1: Confirm Pickup from Owner (No OTP needed; blocked until scheduled rental StartDate!)
+  // Step 1: Direct 1-tap pickup confirmation (Advance booking date gated)
   const handleConfirmPickup = async () => {
     if (isFutureScheduled) {
       Alert.alert(
-        "Advance Booking Date Not Reached",
-        `This delivery is scheduled for ${delivery.rentalStartDate}. You have accepted the job — pickup can only be confirmed on ${delivery.rentalStartDate}.`
+        "Advance Booking",
+        `This is an advance booking. You can confirm delivery on the delivery date (${delivery.rentalStartDate}).`
       );
       return;
     }
     setSubmitting(true);
     try {
-      const photosJson = JSON.stringify(photos);
-      await api.post(`/deliveries/${id}/pickup`, {
-        conditionPhotos: photosJson,
-      });
-      Alert.alert("Pickup Confirmed! ✅", "Product picked up from owner. You are now heading to the renter.");
+      await api.post(`/deliveries/${id}/pickup`, {});
+      Alert.alert("Pickup Confirmed", "Item picked up from owner. You are now heading to dropoff.");
       fetchDeliveryDetails();
     } catch (error) {
       const msg = error.response?.data?.message || "Could not confirm pickup. Please try again.";
@@ -158,24 +138,28 @@ export default function CourierDeliveryScreen() {
     }
   };
 
-  // Step 2: Confirm Dropoff to Renter (No OTP needed; blocked until scheduled rental StartDate!)
+  // Step 2: Direct 1-tap dropoff confirmation (Advance booking date gated)
   const handleConfirmDropoff = async () => {
     if (isFutureScheduled) {
       Alert.alert(
-        "Advance Booking Date Not Reached",
-        `This delivery is scheduled for ${delivery.rentalStartDate}. Delivery can only be confirmed on ${delivery.rentalStartDate}.`
+        "Advance Booking",
+        `This is an advance booking. You can confirm delivery on the delivery date (${delivery.rentalStartDate}).`
       );
       return;
     }
     setSubmitting(true);
     try {
       await api.post(`/deliveries/${id}/dropoff`, {});
-      Alert.alert("Delivery Completed! 🎉", "Great job! The item has been marked as Delivered and the renter has been notified.", [
-        {
-          text: "Back to Jobs",
-          onPress: () => navigate("/courier-home"),
-        },
-      ]);
+      Alert.alert(
+        "Delivery Completed",
+        "The item has been marked as Delivered and the renter has been notified.",
+        [
+          {
+            text: "Back to Jobs",
+            onPress: () => navigate("/courier-home"),
+          },
+        ]
+      );
       fetchDeliveryDetails();
     } catch (error) {
       const msg = error.response?.data?.message || "Could not confirm delivery. Please try again.";
@@ -184,6 +168,71 @@ export default function CourierDeliveryScreen() {
       setSubmitting(false);
     }
   };
+
+  const pickupLat = delivery?.pickupLatitude || 33.5973;
+  const pickupLng = delivery?.pickupLongitude || 73.0479;
+  const dropLat = delivery?.dropoffLatitude || 33.6;
+  const dropLng = delivery?.dropoffLongitude || 73.055;
+  const riderLat = delivery?.courierLatitude || pickupLat;
+  const riderLng = delivery?.courierLongitude || pickupLng;
+
+  const mapHtml = useMemo(
+    () => `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+          <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+          <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+          <style>
+            body { margin: 0; padding: 0; }
+            #map { width: 100vw; height: 100vh; }
+          </style>
+        </head>
+        <body>
+          <div id="map"></div>
+          <script>
+            var map = L.map('map', { zoomControl: false, attributionControl: false }).setView([${riderLat}, ${riderLng}], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+            var pickupIcon = L.divIcon({
+              html: '<div style="background:#9333EA;color:#fff;width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:14px;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">🏠</div>',
+              iconSize: [32, 32],
+              iconAnchor: [16, 16]
+            });
+            L.marker([${pickupLat}, ${pickupLng}], { icon: pickupIcon }).addTo(map).bindPopup("Pickup (Owner)");
+
+            var dropIcon = L.divIcon({
+              html: '<div style="background:#F97316;color:#fff;width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:14px;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">📍</div>',
+              iconSize: [32, 32],
+              iconAnchor: [16, 16]
+            });
+            L.marker([${dropLat}, ${dropLng}], { icon: dropIcon }).addTo(map).bindPopup("Dropoff (Renter)");
+
+            var riderIcon = L.divIcon({
+              html: '<div style="background:#22C55E;color:#fff;width:36px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:18px;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">🚲</div>',
+              iconSize: [36, 36],
+              iconAnchor: [18, 18]
+            });
+            L.marker([${riderLat}, ${riderLng}], { icon: riderIcon }).addTo(map).bindPopup("You (Courier)");
+
+            map.fitBounds([[${pickupLat}, ${pickupLng}], [${dropLat}, ${dropLng}], [${riderLat}, ${riderLng}]], { padding: [30, 30], maxZoom: 15 });
+
+            if (navigator.geolocation) {
+              navigator.geolocation.getCurrentPosition(function(pos) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                  type: 'LIVE_COURIER_GPS',
+                  lat: pos.coords.latitude,
+                  lng: pos.coords.longitude
+                }));
+              }, function() {}, { enableHighAccuracy: true });
+            }
+          </script>
+        </body>
+      </html>
+    `,
+    [pickupLat, pickupLng, dropLat, dropLng, riderLat, riderLng]
+  );
 
   if (isLoading) {
     return (
@@ -214,97 +263,34 @@ export default function CourierDeliveryScreen() {
     );
   }
 
-  const isPickedUp = delivery.status === "InTransit" || delivery.status === "PickedUp" || delivery.status === "Delivered";
+  const isPickedUp =
+    delivery.status === "InTransit" ||
+    delivery.status === "PickedUp" ||
+    delivery.status === "Delivered";
   const isDelivered = delivery.status === "Delivered";
 
-  // Leaflet map showing pickup pin, dropoff pin, and rider pin
-  const pickupLat = delivery.pickupLatitude || 33.5973;
-  const pickupLng = delivery.pickupLongitude || 73.0479;
-  const dropLat = delivery.dropoffLatitude || 33.6000;
-  const dropLng = delivery.dropoffLongitude || 73.0550;
-  const riderLat = delivery.courierLatitude || pickupLat;
-  const riderLng = delivery.courierLongitude || pickupLng;
-
-  const mapHtml = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-        <style>
-          body { margin: 0; padding: 0; }
-          #map { width: 100vw; height: 100vh; }
-        </style>
-      </head>
-      <body>
-        <div id="map"></div>
-        <script>
-          var map = L.map('map', { zoomControl: false }).setView([${riderLat}, ${riderLng}], 13);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© OpenStreetMap'
-          }).addTo(map);
-
-          // Pickup Pin
-          var pickupIcon = L.divIcon({
-            html: '<div style="background-color: #9333EA; color: white; width: 30px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 14px; border: 2px solid white;">📦</div>',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
-          });
-          L.marker([${pickupLat}, ${pickupLng}], { icon: pickupIcon }).addTo(map).bindPopup("Pickup (Owner)");
-
-          // Dropoff Pin
-          var dropIcon = L.divIcon({
-            html: '<div style="background-color: #EF4444; color: white; width: 30px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 14px; border: 2px solid white;">🎯</div>',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
-          });
-          L.marker([${dropLat}, ${dropLng}], { icon: dropIcon }).addTo(map).bindPopup("Dropoff (Renter)");
-
-          // Rider Moving Pin
-          var riderIcon = L.divIcon({
-            html: '<div style="background-color: #10B981; color: white; width: 36px; height: 36px; border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 3px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4);">🛵</div>',
-            iconSize: [36, 36],
-            iconAnchor: [18, 18]
-          });
-          L.marker([${riderLat}, ${riderLng}], { icon: riderIcon }).addTo(map).bindPopup("You (Courier)");
-
-          var group = new L.featureGroup([
-            L.marker([${pickupLat}, ${pickupLng}]),
-            L.marker([${dropLat}, ${dropLng}]),
-            L.marker([${riderLat}, ${riderLng}])
-          ]);
-          map.fitBounds(group.getBounds().pad(0.3));
-
-          if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(function(pos) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({
-                type: 'LIVE_COURIER_GPS',
-                lat: pos.coords.latitude,
-                lng: pos.coords.longitude
-              }));
-            }, function(err) {}, { enableHighAccuracy: true });
-          }
-        </script>
-      </body>
-    </html>
-  `;
+  const recipientLabel =
+    delivery.bookedForOther && delivery.recipientName
+      ? delivery.recipientName
+      : delivery.renter?.username || "Renter";
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigate("/courier-home")}>
           <ArrowLeft size={22} color="#1F2937" />
         </TouchableOpacity>
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>Delivery #{delivery.deliveryId}</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            Delivery #{delivery.deliveryId}
+          </Text>
           <Text style={styles.headerSubtitle}>
             Status: <Text style={{ color: "#9333EA", fontWeight: "700" }}>{delivery.status}</Text>
           </Text>
         </View>
         <View style={styles.feeHeaderBadge}>
-          <Text style={styles.feeHeaderAmount}>Rs. {delivery.deliveryFee}</Text>
+          <Text style={styles.feeHeaderAmount}>Rs. {Math.round(Number(delivery.deliveryFee || 0))}</Text>
         </View>
       </View>
 
@@ -324,7 +310,7 @@ export default function CourierDeliveryScreen() {
             <View style={[styles.stepCircle, isPickedUp ? styles.stepCompleted : styles.stepCurrent]}>
               {isPickedUp ? <CheckCircle2 size={16} color="#FFFFFF" /> : <Text style={styles.stepNum}>2</Text>}
             </View>
-            <Text style={styles.stepTitle}>Picked Up</Text>
+            <Text style={styles.stepTitle}>In Transit</Text>
           </View>
 
           <View style={[styles.stepConnector, isDelivered && styles.connectorActive]} />
@@ -343,38 +329,29 @@ export default function CourierDeliveryScreen() {
             ref={webViewRef}
             originWhitelist={["*"]}
             source={{ html: mapHtml }}
-            style={{ width: "100%", height: 180 }}
+            style={{ width: "100%", height: 185 }}
             scrollEnabled={false}
             geolocationEnabled={true}
             onMessage={handleWebViewMessage}
           />
         </View>
 
-        {/* Advance Booking Date Lock Banner (Accepted early, unlocks on rental StartDate!) */}
+        {/* Advance Booking Amber Lock Banner */}
         {isFutureScheduled && !isDelivered && (
-          <View style={{
-            flexDirection: "row",
-            alignItems: "center",
-            backgroundColor: "#FFFBEB",
-            borderWidth: 1.5,
-            borderColor: "#FDE68A",
-            borderRadius: 14,
-            padding: 12,
-            marginTop: 14,
-          }}>
-            <AlertCircle size={20} color="#D97706" style={{ marginRight: 10 }} />
+          <View style={styles.advanceBanner}>
+            <Calendar size={20} color="#D97706" style={{ marginRight: 10, marginTop: 1 }} />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: "800", color: "#92400E" }}>
-                📅 Scheduled Advance Delivery ({delivery.rentalStartDate})
+              <Text style={styles.advanceTitle}>
+                Advance Booking — Scheduled for {delivery.rentalStartDate}
               </Text>
-              <Text style={{ fontSize: 11, color: "#B45309", marginTop: 2, lineHeight: 16 }}>
-                You have accepted this delivery request. Pickup & delivery confirmation will unlock on {delivery.rentalStartDate}.
+              <Text style={styles.advanceDesc}>
+                This is an advance booking. You can confirm delivery on the delivery date ({delivery.rentalStartDate}).
               </Text>
             </View>
           </View>
         )}
 
-        {/* Product Summary Box */}
+        {/* Product Summary Card */}
         <View style={styles.productCard}>
           <View style={styles.productThumbWrap}>
             {delivery.product?.primaryImage ? (
@@ -387,19 +364,22 @@ export default function CourierDeliveryScreen() {
                 style={styles.productThumb}
               />
             ) : (
-              <Package size={28} color="#9333EA" />
+              <Package size={26} color="#9333EA" />
             )}
           </View>
           <View style={styles.productMeta}>
-            <Text style={styles.productTitle} numberOfLines={2}>{delivery.product?.title || "Rental Package"}</Text>
+            <Text style={styles.productTitle} numberOfLines={2}>
+              {delivery.product?.title || "Rental Package"}
+            </Text>
             <Text style={styles.productPrice}>
-              Daily Rate: Rs. {delivery.product?.pricePerDay}/day
-              {delivery.rentalStartDate ? ` • Date: ${delivery.rentalStartDate}` : ""}
+              {delivery.rentalStartDate
+                ? `Delivery Date: ${delivery.rentalStartDate}`
+                : `Rs. ${delivery.product?.pricePerDay || 0}/day`}
             </Text>
           </View>
         </View>
 
-        {/* SECTION 1: PICKUP FROM OWNER */}
+        {/* STEP 1: PICKUP FROM OWNER */}
         <View style={[styles.actionSection, isPickedUp && styles.sectionFinished]}>
           <View style={styles.sectionHeaderRow}>
             <View style={[styles.sectionNum, { backgroundColor: isPickedUp ? "#10B981" : "#9333EA" }]}>
@@ -410,153 +390,134 @@ export default function CourierDeliveryScreen() {
             </Text>
           </View>
 
-          <View style={styles.contactCard}>
-            <View style={styles.contactInfo}>
-              <Text style={styles.contactRole}>OWNER / SENDER</Text>
-              <Text style={styles.contactName}>{delivery.owner?.username || "Owner"}</Text>
-              <Text style={styles.contactAddress}>
-                {delivery.pickupAddress || `${delivery.owner?.city || "Rawalpindi"}, Pakistan`}
+          <View style={styles.pickupHighlightBox}>
+            <View style={styles.pickupCircle}>
+              <ArrowUp size={13} color="#FFFFFF" strokeWidth={2.5} />
+            </View>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={styles.pickupBoxLabel}>
+                PICKUP FROM ({delivery.owner?.username || "Owner"})
+              </Text>
+              <Text style={styles.boxAddressText}>
+                {delivery.pickupAddress || `${delivery.owner?.city || "Pakistan"}`}
               </Text>
             </View>
-
             <View style={styles.contactActions}>
               <TouchableOpacity
                 style={styles.actionCircleBtn}
                 onPress={() => handleCall(delivery.owner?.phoneNo)}
               >
-                <Phone size={18} color="#9333EA" />
+                <Phone size={17} color="#9333EA" />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.actionCircleBtn}
                 onPress={() => handleOpenMaps(delivery.pickupAddress, delivery.pickupLatitude, delivery.pickupLongitude)}
               >
-                <Navigation size={18} color="#9333EA" />
+                <Navigation size={17} color="#9333EA" />
               </TouchableOpacity>
             </View>
           </View>
 
           {!isPickedUp && (
-            <View style={styles.verificationBox}>
-              {/* Dispute Resolution Note */}
-              <View style={styles.disputeNotice}>
-                <ShieldCheck size={18} color="#9333EA" />
-                <View style={{ flex: 1, marginLeft: 8 }}>
-                  <Text style={styles.disputeNoticeTitle}>Pre-Pickup Condition Proof</Text>
-                  <Text style={styles.disputeNoticeDesc}>
-                    Take 3 photos of the item's condition to protect both owner and renter from false damage claims.
-                  </Text>
-                </View>
-              </View>
-
-              {/* Photo Preview Thumbnails */}
-              <View style={styles.photosRow}>
-                {photos.map((uri, idx) => (
-                  <View key={idx} style={styles.photoThumbWrap}>
-                    <Image source={{ uri }} style={styles.photoThumb} />
-                    <View style={styles.photoCheckBadge}>
-                      <CheckCircle2 size={12} color="#FFFFFF" />
-                    </View>
-                  </View>
-                ))}
-              </View>
-
-              <TouchableOpacity
-                style={[styles.primaryActionBtn, (submitting || isFutureScheduled) && styles.btnDisabled]}
-                onPress={handleConfirmPickup}
-                disabled={submitting || isFutureScheduled}
-              >
-                {submitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.primaryActionBtnText}>
-                    {isFutureScheduled
-                      ? `Pickup Unlocks on ${delivery.rentalStartDate}`
-                      : "Confirm Pickup"}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={[
+                styles.primaryActionBtn,
+                (submitting || isFutureScheduled) && styles.btnDisabled,
+              ]}
+              onPress={handleConfirmPickup}
+              disabled={submitting || isFutureScheduled}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryActionBtnText} numberOfLines={1}>
+                  {isFutureScheduled
+                    ? `Confirm Available on ${delivery.rentalStartDate}`
+                    : "Confirm Pickup & Start Delivery"}
+                </Text>
+              )}
+            </TouchableOpacity>
           )}
         </View>
 
-        {/* SECTION 2: DELIVER TO RENTER */}
+        {/* STEP 2: DELIVER TO RENTER / RECIPIENT */}
         <View style={[styles.actionSection, !isPickedUp && styles.sectionDisabled]}>
           <View style={styles.sectionHeaderRow}>
-            <View style={[styles.sectionNum, { backgroundColor: isDelivered ? "#10B981" : "#EF4444" }]}>
+            <View style={[styles.sectionNum, { backgroundColor: isDelivered ? "#10B981" : "#F97316" }]}>
               {isDelivered ? <CheckCircle2 size={14} color="#FFFFFF" /> : <Text style={styles.sectionNumText}>2</Text>}
             </View>
             <Text style={styles.sectionHeading}>
-              {isDelivered ? "Delivery Completed" : "Step 2: Deliver to Renter"}
+              {isDelivered ? "Delivery Completed" : "Step 2: Drop Off to Recipient"}
             </Text>
           </View>
 
-          <View style={styles.contactCard}>
-            <View style={styles.contactInfo}>
-              <Text style={styles.contactRole}>
-                {delivery.bookedForOther ? "FAMILY / RECIPIENT (BOOKED REMOTELY)" : "RENTER / RECIPIENT"}
-              </Text>
-              <Text style={styles.contactName}>
-                {delivery.bookedForOther && delivery.recipientName
-                  ? delivery.recipientName
-                  : (delivery.renter?.username || "Renter")}
+          <View style={styles.dropoffHighlightBox}>
+            <View style={styles.dropoffCircle}>
+              <MapPin size={13} color="#FFFFFF" strokeWidth={2.5} />
+            </View>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={styles.dropoffBoxLabel}>
+                DROP OFF TO ({recipientLabel})
               </Text>
               {delivery.bookedForOther && (
-                <Text style={{ fontSize: 11, color: "#7C3AED", fontWeight: "600", marginTop: 1 }}>
-                  Booked by: {delivery.renter?.username} • Phone: {delivery.recipientPhone || delivery.renter?.phoneNo}
+                <Text style={styles.recipientSub}>
+                  Booked by {delivery.renter?.username} • Phone: {delivery.recipientPhone || delivery.renter?.phoneNo}
                 </Text>
               )}
-              <Text style={styles.contactAddress}>
-                {delivery.dropoffAddress || `${delivery.renter?.city || "Rawalpindi"}, Pakistan`}
+              <Text style={styles.boxAddressText}>
+                {delivery.dropoffAddress || `${delivery.renter?.city || "Pakistan"}`}
               </Text>
             </View>
-
             <View style={styles.contactActions}>
               <TouchableOpacity
-                style={styles.actionCircleBtn}
+                style={[styles.actionCircleBtn, { backgroundColor: "#FFEDD5" }]}
                 onPress={() => handleCall(delivery.recipientPhone || delivery.renter?.phoneNo)}
                 disabled={!isPickedUp}
               >
-                <Phone size={18} color={isPickedUp ? "#9333EA" : "#D1D5DB"} />
+                <Phone size={17} color={isPickedUp ? "#EA580C" : "#D1D5DB"} />
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.actionCircleBtn}
+                style={[styles.actionCircleBtn, { backgroundColor: "#FFEDD5" }]}
                 onPress={() => handleOpenMaps(delivery.dropoffAddress, delivery.dropoffLatitude, delivery.dropoffLongitude)}
                 disabled={!isPickedUp}
               >
-                <Navigation size={18} color={isPickedUp ? "#9333EA" : "#D1D5DB"} />
+                <Navigation size={17} color={isPickedUp ? "#EA580C" : "#D1D5DB"} />
               </TouchableOpacity>
             </View>
           </View>
 
           {isPickedUp && !isDelivered && (
-            <View style={styles.verificationBox}>
-              <TouchableOpacity
-                style={[styles.completeActionBtn, (submitting || isFutureScheduled) && styles.btnDisabled]}
-                onPress={handleConfirmDropoff}
-                disabled={submitting || isFutureScheduled}
-              >
-                {submitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.primaryActionBtnText}>
-                    {isFutureScheduled
-                      ? `Delivery Unlocks on ${delivery.rentalStartDate}`
-                      : "Mark as Delivered"}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={[
+                styles.completeActionBtn,
+                (submitting || isFutureScheduled) && styles.btnDisabled,
+              ]}
+              onPress={handleConfirmDropoff}
+              disabled={submitting || isFutureScheduled}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryActionBtnText} numberOfLines={1}>
+                  {isFutureScheduled
+                    ? `Confirm Available on ${delivery.rentalStartDate}`
+                    : "Confirm Dropoff & Complete Delivery"}
+                </Text>
+              )}
+            </TouchableOpacity>
           )}
 
           {isDelivered && (
             <View style={styles.deliveredSuccessBanner}>
-              <CheckCircle2 size={24} color="#10B981" />
-              <Text style={styles.deliveredSuccessText}>Successfully Delivered to Renter!</Text>
+              <CheckCircle2 size={22} color="#10B981" />
+              <Text style={styles.deliveredSuccessText}>Successfully Delivered!</Text>
             </View>
           )}
         </View>
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: 32 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -565,12 +526,13 @@ export default function CourierDeliveryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#F5F6FA",
   },
   centerContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    backgroundColor: "#F5F6FA",
   },
   header: {
     flexDirection: "row",
@@ -606,13 +568,13 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   feeHeaderBadge: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: "#E8F8EE",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 12,
   },
   feeHeaderAmount: {
-    color: "#15803D",
+    color: "#16A34A",
     fontSize: 14,
     fontWeight: "800",
   },
@@ -633,7 +595,7 @@ const styles = StyleSheet.create({
   },
   trackerStep: {
     alignItems: "center",
-    width: 70,
+    width: 72,
   },
   stepCircle: {
     width: 32,
@@ -679,6 +641,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E5E7EB",
   },
+  advanceBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1.5,
+    borderColor: "#FDE68A",
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 14,
+  },
+  advanceTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#92400E",
+  },
+  advanceDesc: {
+    fontSize: 12,
+    color: "#B45309",
+    marginTop: 3,
+    lineHeight: 17,
+  },
   productCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -719,7 +702,7 @@ const styles = StyleSheet.create({
   },
   actionSection: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 16,
     marginTop: 14,
     borderWidth: 1,
@@ -730,7 +713,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F0FDF4",
   },
   sectionDisabled: {
-    opacity: 0.5,
+    opacity: 0.55,
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -755,114 +738,96 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#111827",
   },
-  contactCard: {
+  pickupHighlightBox: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#F9FAFB",
-    borderRadius: 12,
+    alignItems: "flex-start",
+    backgroundColor: "#FAF0FF",
+    borderRadius: 14,
     padding: 12,
     marginTop: 12,
   },
-  contactInfo: {
-    flex: 1,
+  pickupCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#A855F7",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 1,
   },
-  contactRole: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#9CA3AF",
+  pickupBoxLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#9333EA",
   },
-  contactName: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1F2937",
+  dropoffHighlightBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    backgroundColor: "#FFF5EB",
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 12,
+  },
+  dropoffCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#F97316",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 1,
+  },
+  dropoffBoxLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#EA580C",
+  },
+  recipientSub: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#7C3AED",
     marginTop: 2,
   },
-  contactAddress: {
-    fontSize: 12,
-    color: "#6B7280",
-    marginTop: 2,
+  boxAddressText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#111827",
+    marginTop: 3,
+    lineHeight: 19,
   },
   contactActions: {
     flexDirection: "row",
-    gap: 8,
+    gap: 6,
     marginLeft: 8,
   },
   actionCircleBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: "#F3E8FF",
     justifyContent: "center",
     alignItems: "center",
-  },
-  verificationBox: {
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
-  },
-  disputeNotice: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F3E8FF",
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-  },
-  disputeNoticeTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#7C3AED",
-  },
-  disputeNoticeDesc: {
-    fontSize: 11,
-    color: "#6B21A8",
-    marginTop: 2,
-    lineHeight: 15,
-  },
-  photosRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 14,
-  },
-  photoThumbWrap: {
-    flex: 1,
-    height: 70,
-    borderRadius: 10,
-    overflow: "hidden",
-    position: "relative",
-  },
-  photoThumb: {
-    width: "100%",
-    height: "100%",
-  },
-  photoCheckBadge: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    backgroundColor: "#10B981",
-    borderRadius: 8,
-    padding: 2,
   },
   primaryActionBtn: {
     backgroundColor: "#9333EA",
-    borderRadius: 12,
+    borderRadius: 14,
     height: 48,
     paddingHorizontal: 14,
     justifyContent: "center",
     alignItems: "center",
+    marginTop: 14,
   },
   completeActionBtn: {
     backgroundColor: "#10B981",
-    borderRadius: 12,
+    borderRadius: 14,
     height: 48,
     paddingHorizontal: 14,
     justifyContent: "center",
     alignItems: "center",
+    marginTop: 14,
   },
   btnDisabled: {
-    opacity: 0.6,
+    opacity: 0.55,
   },
   primaryActionBtnText: {
     color: "#FFFFFF",
@@ -874,7 +839,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#ECFDF5",
-    paddingVertical: 14,
+    paddingVertical: 13,
     paddingHorizontal: 14,
     borderRadius: 12,
     marginTop: 12,

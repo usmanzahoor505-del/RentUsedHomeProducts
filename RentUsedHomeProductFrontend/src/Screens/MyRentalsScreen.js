@@ -78,6 +78,7 @@ export default function MyRentalsScreen() {
           totalAmount: item.totalAmount || 0,
           status: (item.status || "pending").toLowerCase(),
           deliveryOption: item.deliveryOption || "SelfPickup",
+          deliveryFee: item.deliveryFee || 0,
           deliveryId: item.deliveryId || null,
           deliveryStatus: item.deliveryStatus || null,
           productRating: item.productRating || 0,
@@ -144,11 +145,21 @@ export default function MyRentalsScreen() {
 
   const renderRental = ({ item }) => {
     const statusStyle = getStatusColor(item.status);
-    const isCourier = item.deliveryOption === "CourierDelivery" || !!item.deliveryId;
+    const isCourier = item.deliveryOption === "CourierDelivery";
     const isDeliveredByRider = (item.deliveryStatus || "").toLowerCase() === "delivered";
+    const deliveryStatusLabel = item.deliveryStatus || "Pending";
     const isActiveState = item.status === "active" || item.status === "rented";
-    // Return button ONLY shows if SelfPickup (active) OR CourierDelivery after Rider marks Delivered!
+    // Return button ONLY shows for SelfPickup when Active, OR CourierDelivery AFTER courier confirms dropoff ("Delivered")
     const canShowReturn = isActiveState && (!isCourier || isDeliveredByRider);
+
+    const getDeliveryBadgePalette = (statusVal) => {
+      const s = (statusVal || "").toLowerCase();
+      if (s === "delivered") return { bg: "#DCFCE7", text: "#15803D" };
+      if (s === "intransit") return { bg: "#DBEAFE", text: "#1D4ED8" };
+      if (s === "assigned") return { bg: "#F3E8FF", text: "#7C3AED" };
+      return { bg: "#FEF3C7", text: "#B45309" };
+    };
+    const delBadgePalette = getDeliveryBadgePalette(deliveryStatusLabel);
 
     return (
       <TouchableOpacity
@@ -160,14 +171,27 @@ export default function MyRentalsScreen() {
           <Image source={{ uri: item.productImage }} style={styles.productImage} resizeMode="cover" />
 
           {/* Delivery Mode Pill (Top-Left) */}
-          <View style={styles.deliveryModePill}>
+          <View
+            style={[
+              styles.deliveryModePill,
+              isCourier && isDeliveredByRider && { backgroundColor: "#15803D" },
+            ]}
+          >
             {isCourier ? (
-              <Truck size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
+              isDeliveredByRider ? (
+                <CheckCircle size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
+              ) : (
+                <Truck size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
+              )
             ) : (
               <MapPin size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
             )}
             <Text style={styles.deliveryModeText} numberOfLines={1}>
-              {isCourier ? `Delivery: ${item.deliveryStatus || "Pending"}` : "Self-Pickup"}
+              {isCourier
+                ? isDeliveredByRider
+                  ? "Item Delivered"
+                  : `Delivery: ${deliveryStatusLabel}`
+                : "Self-Pickup"}
             </Text>
           </View>
 
@@ -223,15 +247,18 @@ export default function MyRentalsScreen() {
             </View>
             {isCourier && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Rider Status</Text>
-                <Text
-                  style={[
-                    styles.detailValue,
-                    { color: isDeliveredByRider ? "#15803D" : "#7C3AED" },
-                  ]}
-                >
-                  {item.deliveryStatus || "Pending Rider"}
-                </Text>
+                <Text style={styles.detailLabel}>Delivery Status</Text>
+                <View style={[styles.inlineStatusPill, { backgroundColor: delBadgePalette.bg }]}>
+                  <Text style={[styles.inlineStatusPillText, { color: delBadgePalette.text }]}>
+                    {isDeliveredByRider ? "Item Delivered" : deliveryStatusLabel}
+                  </Text>
+                </View>
+              </View>
+            )}
+            {isCourier && item.deliveryFee > 0 && (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Delivery Fee</Text>
+                <Text style={styles.detailValue}>Rs. {item.deliveryFee.toLocaleString()}</Text>
               </View>
             )}
             <View style={styles.divider} />
@@ -264,7 +291,7 @@ export default function MyRentalsScreen() {
                   </TouchableOpacity>
                 </View>
 
-                {isCourier && (
+                {isCourier && !isDeliveredByRider && (
                   <TouchableOpacity
                     style={styles.trackDeliveryBtn}
                     onPress={(e) => {
@@ -272,11 +299,18 @@ export default function MyRentalsScreen() {
                       navigate(`/delivery-tracking/${item.id}`);
                     }}
                   >
-                    <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 6 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
                       <Truck size={15} color="#7C3AED" style={{ marginRight: 6 }} />
-                      <Text style={styles.trackDeliveryBtnText} numberOfLines={1}>Track Delivery / Send Rider</Text>
+                      <Text style={styles.trackDeliveryBtnText} numberOfLines={1}>Track Live Delivery</Text>
                     </View>
-                    <ChevronRight size={16} color="#7C3AED" />
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <View style={[styles.inlineStatusPill, { backgroundColor: delBadgePalette.bg }]}>
+                        <Text style={[styles.inlineStatusPillText, { color: delBadgePalette.text }]}>
+                          {deliveryStatusLabel}
+                        </Text>
+                      </View>
+                      <ChevronRight size={16} color="#7C3AED" />
+                    </View>
                   </TouchableOpacity>
                 )}
               </View>
@@ -287,16 +321,24 @@ export default function MyRentalsScreen() {
               </View>
             ) : isActiveState ? (
               canShowReturn ? (
-                <TouchableOpacity
-                  style={styles.activeAction}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    navigate("/return-process/" + item.id);
-                  }}
-                >
-                  <Text style={styles.activeActionText}>Return Product</Text>
-                  <ChevronRight size={16} color="#6D28D9" />
-                </TouchableOpacity>
+                <View style={{ gap: 8 }}>
+                  {isCourier && isDeliveredByRider && (
+                    <View style={styles.deliveredBadgeBar}>
+                      <CheckCircle size={15} color="#15803D" style={{ marginRight: 6 }} />
+                      <Text style={styles.deliveredBadgeBarText}>Item Delivered</Text>
+                    </View>
+                  )}
+                  <TouchableOpacity
+                    style={styles.activeAction}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      navigate("/return-process/" + item.id);
+                    }}
+                  >
+                    <Text style={styles.activeActionText}>Tap to Return Item</Text>
+                    <ChevronRight size={16} color="#6D28D9" />
+                  </TouchableOpacity>
+                </View>
               ) : (
                 <TouchableOpacity
                   style={styles.trackDeliveryBtn}
@@ -305,13 +347,20 @@ export default function MyRentalsScreen() {
                     navigate(`/delivery-tracking/${item.id}`);
                   }}
                 >
-                  <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
                     <Truck size={15} color="#7C3AED" style={{ marginRight: 6 }} />
                     <Text style={styles.trackDeliveryBtnText} numberOfLines={1}>
-                      Waiting for Rider Delivery ({item.deliveryStatus || "Pending"})
+                      Track Live Delivery
                     </Text>
                   </View>
-                  <ChevronRight size={16} color="#7C3AED" />
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={[styles.inlineStatusPill, { backgroundColor: delBadgePalette.bg }]}>
+                      <Text style={[styles.inlineStatusPillText, { color: delBadgePalette.text }]}>
+                        {deliveryStatusLabel}
+                      </Text>
+                    </View>
+                    <ChevronRight size={16} color="#7C3AED" />
+                  </View>
                 </TouchableOpacity>
               )
             ) : item.status === "completed" ? (
@@ -570,7 +619,31 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 12,
   },
-  trackDeliveryBtnText: { fontSize: 12, fontWeight: "700", color: "#6D28D9", flexShrink: 1 },
+  trackDeliveryBtnText: { fontSize: 13, fontWeight: "800", color: "#6D28D9", flexShrink: 1 },
+  inlineStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  inlineStatusPillText: {
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  deliveredBadgeBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  deliveredBadgeBarText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#15803D",
+  },
   completedAction: {
     flexDirection: "row",
     alignItems: "center",
