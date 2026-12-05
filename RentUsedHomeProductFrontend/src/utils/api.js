@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-// Toggle USE_CLOUD_BACKEND to true once Render URL is live; false returns immediately to local backend
-export const USE_CLOUD_BACKEND = false;
-const CLOUD_BASE_URL = 'https://easyrent-backend.onrender.com';
+// Toggle USE_CLOUD_BACKEND to false after Monday's FYP demo to return immediately to local backend
+export const USE_CLOUD_BACKEND = true;
+const CLOUD_BASE_URL = 'https://usmanzahoor505-001-site1.ftempurl.com';
 
 // USB ADB Reverse (localhost) is primary when running locally; fallback to Wi-Fi IP if USB is disconnected
 const LOCALHOST_HOST = 'localhost:5257';

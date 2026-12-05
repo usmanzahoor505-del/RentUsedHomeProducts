@@ -27,6 +27,8 @@ release/
 # Android
 android/app/build/
 android/.gradle/
+RentUsedHomeProductFrontend/android/.c/
+RentUsedHomeProductFrontend/android/c/
 *.apk
 *.aar
 *.jks

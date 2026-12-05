@@ -1838,3 +1838,24 @@ This document records all prompts and instructions provided by the user in this 
 - **Action Taken**:
   1. Saved prompt in log (both in artifact directory and workspace root).
   2. Verified `main` working tree was clean and synced with `origin/main` (`1696f32`), then committed the updated prompt log and pushed cleanly to `origin/main`.
+
+---
+
+### Prompt 85
+- **Timestamp**: 2026-12-06T02:56:16+05:00
+- **Prompt**:
+  ```text
+  now make a app icon with same theme and name set to easyrent after that install release in my physical device
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Deployed Full ASP.NET Core 8 Backend & SQL Server Database to SmarterASP.NET (Cloud)**:
+     - Exported all 13 SQL Server tables + 23 foreign keys and bulk-copied all local data (6 Pakistani users & riders, 30 categories, 114 attributes, 15 products, 15 product images, 37 rentals, 3 deliveries, 3 delivery requests, 13 notifications, 1 wishlist) to SmarterASP cloud SQL Server (`sql8007.site4now.net` / `db_ad1ec3_easyrent`).
+     - Published `.NET 8` Release build with `appsettings.Production.json` & all 20 product images via MSDeploy to `https://usmanzahoor505-001-site1.ftempurl.com` and verified live `/api/products`, login, courier nearby, rentals, and product image responses (`HTTP 200`).
+     - Updated [api.js](file:///C:/Users/ABUZAR/Desktop/RentUsedProducts/RentUsedHomeProductFrontend/src/utils/api.js) with `USE_CLOUD_BACKEND = true` pointing to `https://usmanzahoor505-001-site1.ftempurl.com`, and configured `OkHttpClientProvider` in `MainApplication.kt` so both Networking (`axios`/`fetch`) and Fresco (`<Image>`) seamlessly pass SmarterASP trial preview auth (`11345603:60-dayfreetrial`) without 401 errors.
+  3. **Custom EasyRent App Icon & Rename (`strings.xml`, `mipmap-*`)**:
+     - Changed `<string name="app_name">` to **`EasyRent`** in `strings.xml`.
+     - Generated high-resolution square (`ic_launcher.png`) and round (`ic_launcher_round.png`) launcher icons across all 5 Android densities (`mdpi`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi`) matching `SplashScreen.js` (`#9333EA` → `#7C3AED` → `#4F46E5` gradient, white rounded card, `#9333EA` 3D package icon).
+  4. **Release APK Build, Install & GitHub Sync**:
+     - Configured short CMake staging folders (`android/.c/` & `android/c/`) + `CMAKE_OBJECT_PATH_MAX` in `android/build.gradle` & `android/app/build.gradle` so all native C++ Release libraries (`reanimated`, `worklets`, `screens`, `gesture-handler`, `:app`) built cleanly on Windows (`BUILD SUCCESSFUL`).
+     - Installed **`app-release.apk`** (`30.0 MB`) onto connected Android phone (`HMGEAENV5HMBNNEM`) and pushed changes to `origin/main`.

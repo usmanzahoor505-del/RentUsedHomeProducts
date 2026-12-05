@@ -19,3 +19,13 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+subprojects { subproject ->
+    subproject.plugins.withType(com.android.build.gradle.BasePlugin).configureEach {
+        if (subproject.name != "app") {
+            def shortName = subproject.name.replace('react-native-', '').take(6)
+            subproject.android.externalNativeBuild.cmake.buildStagingDirectory = new File(rootProject.projectDir, ".c/${shortName}")
+            subproject.android.defaultConfig.externalNativeBuild.cmake.arguments("-DCMAKE_OBJECT_PATH_MAX=235")
+        }
+    }
+}
