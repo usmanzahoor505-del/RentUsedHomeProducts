@@ -1651,3 +1651,25 @@ This document records all prompts and instructions provided by the user in this 
      - Inserted 33 historical `Completed` rentals (past dates Sep–Nov 2026 so zero conflicts with Dec 2026+ bookings) with realistic Pakistani product/owner/renter reviews (2–3 reviews per product across Rawalpindi, Lahore, and Islamabad) and recalculated exact `avg_rating` on every product from its reviews.
   4. **Verified Live & Synced to GitHub**:
      - Verified all 6 logins (`HTTP 200`), all 15 products available on Dec 2026 date filter with `reviewCount` 2–3 and `avgRating` 4.6–5.0, and pushed to `origin/main`.
+
+---
+
+### Prompt 80
+- **Timestamp**: 2026-12-05T20:12:37+05:00
+- **Prompt**:
+  ```text
+  booking screen UI alignment correct this and not otp are in tracking just send request to delivery service not otp scene and my rentl view rented products Ui alignment correct and also if the advanced booking with delivery service is accpet reqeust after he does not confirm if the same date is not just accept on that date and if the products is only delivered with rider tap return button not show untill the rider status being deliverd
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Booking Screen UI Alignment Polish (`BookingScreen.js`, `BookingConfirmationScreen.js`)**:
+     - Fixed misaligned `"Make it Recurring"` title vertical centering, tightened card padding/margins (`padding: 16`, `borderRadius: 20`), prevented Pickup/Dropoff label collisions with `Select on Map` buttons, made 7-day chips equal-width across any screen size, aligned summary rows with `flex: 1`, and fixed inclusive day count & `IMAGE_BASE_URL` on `BookingConfirmationScreen.js`.
+  3. **Removed OTP Scene Completely (`DeliveryTrackingScreen.js`, `CourierDeliveryScreen.js`, `DeliveriesController.cs`, `DeliveryDtos.cs`)**:
+     - Removed Pickup & Delivery OTP cards from `DeliveryTrackingScreen.js` and OTP inputs/validation from `CourierDeliveryScreen.js` & `DeliveriesController.cs` so tracking stays focused on live map & sending requests to delivery services, and riders tap `Confirm Pickup` / `Mark as Delivered` directly without OTP.
+  4. **Advance Booking Delivery Date Gate (`DeliveriesController.cs`, `CourierDeliveryScreen.js`, `CourierHomeScreen.js`)**:
+     - Riders can accept advance-booked delivery requests early (`Status = "Assigned"`), but both backend (`ConfirmPickup`/`ConfirmDropoff` returning HTTP `400`) and frontend (`CourierDeliveryScreen.js` locking buttons with an amber `Scheduled Advance Delivery` banner) prevent confirming pickup/delivery until `DateTime.Today >= Rental.StartDate.Date`.
+  5. **My Rentals & Rental Detail UI Alignment + Delivered-Only Return Lock (`MyRentalsScreen.js`, `RentalDetailScreen.js`, `RentalController.cs`)**:
+     - Fixed `IMAGE_BASE_URL` prefixing, inclusive day counts (`+ 1`), `titleRow` overflow alignment, and added delivery status chips & pull-to-refresh on `MyRentalsScreen.js`.
+     - Hid the **"Return Product" / "Return Item"** button (and blocked `PUT /api/rental/request-return/{id}` with HTTP `400`) for `CourierDelivery` rentals until the delivery rider taps **Mark as Delivered** (`Delivery.Status == "Delivered"`).
+  6. **Verified, Built, Installed & Pushed**:
+     - Verified all 6 backend scenarios (`6 PASSED, 0 FAILED`), recompiled `index.android.bundle`, built Android Debug APK (`assembleDebug`), installed onto connected phone, and pushed to `origin/main`.

@@ -563,11 +563,13 @@ export default function BookingScreen() {
                 </Text>
 
                 {/* PICKUP LOCATION (Editable + Pin Pickup on Map!) */}
-                <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 10 }}>
-                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#9333EA", marginRight: 8, marginTop: 6 }} />
+                <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 12 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#9333EA", marginRight: 8, marginTop: 7 }} />
                   <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "800", color: "#6B21A8" }}>PICKUP LOCATION</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 8 }}>
+                      <Text style={{ fontSize: 10, fontWeight: "800", color: "#6B21A8", flex: 1 }}>
+                        PICKUP LOCATION
+                      </Text>
                       <TouchableOpacity
                         style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#9333EA", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
                         onPress={() => setShowPickupMap(true)}
@@ -584,7 +586,7 @@ export default function BookingScreen() {
                       placeholderTextColor="#9CA3AF"
                     />
                     {pickupLat && pickupLng && (
-                      <Text style={{ fontSize: 10, color: "#7C3AED", marginTop: 3 }}>
+                      <Text style={{ fontSize: 10, color: "#7C3AED", marginTop: 4 }}>
                         📌 Pickup GPS: {Number(pickupLat).toFixed(4)}, {Number(pickupLng).toFixed(4)}
                       </Text>
                     )}
@@ -592,11 +594,13 @@ export default function BookingScreen() {
                 </View>
 
                 {/* DROPOFF LOCATION (Editable + Pin Dropoff on Map!) */}
-                <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 10 }}>
-                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#10B981", marginRight: 8, marginTop: 6 }} />
+                <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 12 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: "#10B981", marginRight: 8, marginTop: 7 }} />
                   <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "800", color: "#047857" }}>DROPOFF LOCATION (YOURS OR FAMILY)</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, gap: 8 }}>
+                      <Text style={{ fontSize: 10, fontWeight: "800", color: "#047857", flex: 1 }} numberOfLines={1}>
+                        DROPOFF LOCATION
+                      </Text>
                       <TouchableOpacity
                         style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#059669", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 }}
                         onPress={() => setShowDropoffMap(true)}
@@ -613,7 +617,7 @@ export default function BookingScreen() {
                       placeholderTextColor="#9CA3AF"
                     />
                     {userGpsLat && userGpsLng && (
-                      <Text style={{ fontSize: 10, color: "#059669", marginTop: 3 }}>
+                      <Text style={{ fontSize: 10, color: "#059669", marginTop: 4 }}>
                         📌 Dropoff GPS: {Number(userGpsLat).toFixed(4)}, {Number(userGpsLng).toFixed(4)}
                       </Text>
                     )}
@@ -818,7 +822,7 @@ export default function BookingScreen() {
                 <Repeat size={18} color="#9333EA" />
               </View>
               <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.cardTitle}>Make it Recurring</Text>
+                <Text style={[styles.cardTitle, { marginBottom: 0 }]}>Make it Recurring</Text>
               </View>
             </View>
             <Switch
@@ -1108,35 +1112,37 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#F3F4F6",
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 10,
+    marginRight: 12,
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: "bold",
+    fontWeight: "800",
     color: "#111827",
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 100,
+    padding: 16,
+    paddingBottom: 115,
   },
   card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 24,
-    marginBottom: 20,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: "#F3F4F6",
     elevation: 2,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -1144,13 +1150,13 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
   },
   cardTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 16,
+    fontWeight: "800",
     color: "#111827",
-    marginBottom: 20,
+    marginBottom: 14,
   },
   inputGroup: {
-    marginBottom: 20,
+    marginBottom: 14,
   },
   inputLabel: {
     fontSize: 14,
@@ -1245,21 +1251,24 @@ const styles = StyleSheet.create({
   summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 12,
+    alignItems: "center",
+    marginBottom: 10,
   },
   summaryLabel: {
-    fontSize: 14,
+    fontSize: 13,
     color: "#6B7280",
+    flex: 1,
+    marginRight: 10,
   },
   summaryValue: {
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
     color: "#111827",
   },
   divider: {
     height: 1,
     backgroundColor: "#F3F4F6",
-    marginVertical: 12,
+    marginVertical: 10,
   },
   totalRow: {
     flexDirection: "row",
@@ -1267,19 +1276,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   totalLabel: {
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 16,
+    fontWeight: "800",
     color: "#111827",
   },
   totalValue: {
-    fontSize: 22,
-    fontWeight: "bold",
+    fontSize: 20,
+    fontWeight: "800",
     color: "#9333EA",
   },
   termItem: {
-    fontSize: 13,
+    fontSize: 12,
     color: "#5B21B6",
-    lineHeight: 20,
+    lineHeight: 19,
     marginBottom: 4,
   },
   footer: {
@@ -1288,27 +1297,28 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   confirmBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#9333EA",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 6,
   },
   confirmBtnText: {
     color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 16,
+    fontWeight: "800",
   },
   deliveryOptionsRow: {
     flexDirection: "row",
@@ -1422,15 +1432,18 @@ const styles = StyleSheet.create({
   dayChipRow: {
     flexDirection: "row",
     justifyContent: "space-between",
+    gap: 4,
     marginBottom: 8,
   },
   dayChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 9,
+    flex: 1,
+    paddingVertical: 8,
     borderRadius: 10,
     backgroundColor: "#F3F4F6",
     borderWidth: 1,
     borderColor: "#E5E7EB",
+    alignItems: "center",
+    justifyContent: "center",
   },
   dayChipActive: {
     backgroundColor: "#9333EA",

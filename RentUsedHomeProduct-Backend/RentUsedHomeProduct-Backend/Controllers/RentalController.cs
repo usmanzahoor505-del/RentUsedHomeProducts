@@ -157,6 +157,8 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 .Where(r => r.RenterId == renterId)
                 .Include(r => r.Product)
                 .Include(r => r.Owner)
+                .Include(r => r.Delivery)
+                .OrderByDescending(r => r.RentalId)
                 .Select(r => new
                 {
                     r.RentalId,
@@ -165,13 +167,17 @@ namespace RentUsedHomeProduct_Backend.Controllers
                         r.Product.Title,
                         PrimaryImage = r.Product.ProductImages.Where(img => img.IsPrimary).Select(img => img.ImageUrl).FirstOrDefault() ?? r.Product.ProductImages.Select(img => img.ImageUrl).FirstOrDefault()
                     },
-                    Owner = new { r.Owner.UserId, r.Owner.Username },
+                    Owner = new { r.Owner.UserId, r.Owner.Username, AvgRating = r.Owner.AvgOwnerRating },
                     r.StartDate,
                     r.EndDate,
                     r.TotalAmount,
                     r.Status,
+                    r.DeliveryOption,
+                    r.DeliveryFee,
+                    DeliveryId = r.Delivery != null ? (int?)r.Delivery.DeliveryId : null,
+                    DeliveryStatus = r.Delivery != null ? r.Delivery.Status : null,
                     r.ProductRating,
-                    r.OwnerRating,
+                    OwnerRating = r.OwnerRating ?? r.Owner.AvgOwnerRating,
                     r.ProductReview,
                     r.OwnerReview
                 })
@@ -488,12 +494,21 @@ namespace RentUsedHomeProduct_Backend.Controllers
         [HttpPut("request-return/{id}")]
         public async Task<IActionResult> RequestReturn(int id)
         {
-            var rental = await _context.Rentals.FindAsync(id);
+            var rental = await _context.Rentals
+                .Include(r => r.Delivery)
+                .FirstOrDefaultAsync(r => r.RentalId == id);
             if (rental == null)
                 return NotFound(new { message = "Rental not found!" });
 
-            if (rental.Status != "Active" && rental.Status != "Awaiting_Return")
+            if (rental.Status != "Active" && rental.Status != "Rented" && rental.Status != "Awaiting_Return")
                 return BadRequest(new { message = "Only active rentals can be returned!" });
+
+            // Enforce rule: CourierDelivery rentals cannot be returned until the delivery rider marks them Delivered!
+            if (string.Equals(rental.DeliveryOption, "CourierDelivery", StringComparison.OrdinalIgnoreCase) &&
+                (rental.Delivery == null || !string.Equals(rental.Delivery.Status, "Delivered", StringComparison.OrdinalIgnoreCase)))
+            {
+                return BadRequest(new { message = "Product cannot be returned until the delivery rider marks it as Delivered!" });
+            }
 
             rental.Status = "Awaiting_Return";
             await _context.SaveChangesAsync();

@@ -167,6 +167,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     d.RecipientName,
                     d.RecipientPhone,
                     d.BookedForOther,
+                    RentalStartDate = d.Rental != null ? d.Rental.StartDate.ToString("yyyy-MM-dd") : null,
+                    RentalEndDate = d.Rental != null ? d.Rental.EndDate.ToString("yyyy-MM-dd") : null,
+                    IsScheduledFuture = d.Rental != null && DateTime.Today < d.Rental.StartDate.Date,
                     DistanceToPickupKm = Math.Round(dist, 1),
                     TripDistanceKm = d.DistanceKm.HasValue ? Math.Round(d.DistanceKm.Value, 1) : 3.5,
                     Product = new
@@ -269,6 +272,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     d.RecipientName,
                     d.RecipientPhone,
                     d.BookedForOther,
+                    RentalStartDate = d.Rental != null ? d.Rental.StartDate.ToString("yyyy-MM-dd") : null,
+                    RentalEndDate = d.Rental != null ? d.Rental.EndDate.ToString("yyyy-MM-dd") : null,
+                    IsScheduledFuture = d.Rental != null && DateTime.Today < d.Rental.StartDate.Date,
                     DistanceToPickupKm = Math.Round(dist, 1),
                     TripDistanceKm = d.DistanceKm.HasValue ? Math.Round(d.DistanceKm.Value, 1) : 3.5,
                     Product = new
@@ -348,8 +354,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     delivery.RecipientName,
                     delivery.RecipientPhone,
                     delivery.BookedForOther,
-                    delivery.PickupOtp,
-                    delivery.DropoffOtp,
+                    RentalStartDate = delivery.Rental != null ? delivery.Rental.StartDate.ToString("yyyy-MM-dd") : null,
+                    RentalEndDate = delivery.Rental != null ? delivery.Rental.EndDate.ToString("yyyy-MM-dd") : null,
+                    IsScheduledFuture = delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date,
                     delivery.ConditionPhotos,
                     delivery.CourierLatitude,
                     delivery.CourierLongitude,
@@ -426,8 +433,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 delivery.RecipientName,
                 delivery.RecipientPhone,
                 delivery.BookedForOther,
-                delivery.PickupOtp,
-                delivery.DropoffOtp,
+                RentalStartDate = delivery.Rental != null ? delivery.Rental.StartDate.ToString("yyyy-MM-dd") : null,
+                RentalEndDate = delivery.Rental != null ? delivery.Rental.EndDate.ToString("yyyy-MM-dd") : null,
+                IsScheduledFuture = delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date,
                 delivery.ConditionPhotos,
                 delivery.CourierLatitude,
                 delivery.CourierLongitude,
@@ -524,8 +532,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 delivery.RecipientName,
                 delivery.RecipientPhone,
                 delivery.BookedForOther,
-                delivery.PickupOtp,
-                delivery.DropoffOtp,
+                RentalStartDate = delivery.Rental != null ? delivery.Rental.StartDate.ToString("yyyy-MM-dd") : null,
+                RentalEndDate = delivery.Rental != null ? delivery.Rental.EndDate.ToString("yyyy-MM-dd") : null,
+                IsScheduledFuture = delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date,
                 delivery.ConditionPhotos,
                 delivery.CourierLatitude,
                 delivery.CourierLongitude,
@@ -806,13 +815,18 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 ? $"{courier.VehicleType} ({courier.VehiclePlate ?? "N/A"})"
                 : "Delivery Partner";
 
+            var isScheduledFuture = delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date;
+            var scheduledSuffix = isScheduledFuture
+                ? $" Scheduled for {delivery.Rental!.StartDate:MMM dd, yyyy} (pickup/delivery confirmation unlocks on that date)."
+                : "";
+
             // 3. Create notification for Renter (rented user!)
             _context.Notifications.Add(new Notification
             {
                 UserId = delivery.Rental!.RenterId,
                 ProductId = delivery.Rental.ProductId,
                 Title = "Delivery Partner Accepted!",
-                Message = $"{courier.Username} ({vehicleInfo}) accepted your delivery request for '{prodTitle}' and is heading to pickup. Tap to track live GPS!",
+                Message = $"{courier.Username} ({vehicleInfo}) accepted your delivery request for '{prodTitle}'.{scheduledSuffix}",
                 Type = "Delivery",
                 IsRead = false,
                 CreatedAt = DateTime.Now
@@ -824,7 +838,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 UserId = delivery.Rental.OwnerId,
                 ProductId = delivery.Rental.ProductId,
                 Title = "Courier Assigned!",
-                Message = $"Courier {courier.Username} ({vehicleInfo}) has accepted pickup for '{prodTitle}'. Share your Pickup OTP ({delivery.PickupOtp}) on arrival.",
+                Message = $"Courier {courier.Username} ({vehicleInfo}) has accepted pickup for '{prodTitle}'.{scheduledSuffix}",
                 Type = "Delivery",
                 IsRead = false,
                 CreatedAt = DateTime.Now
@@ -833,18 +847,22 @@ namespace RentUsedHomeProduct_Backend.Controllers
             await _context.SaveChangesAsync();
             return Ok(new
             {
-                message = "Delivery accepted successfully! Request removed from all other delivery partners.",
+                message = isScheduledFuture
+                    ? $"Accepted! Scheduled advance delivery for {delivery.Rental!.StartDate:MMM dd, yyyy} — pickup & delivery confirmation unlocks on that date."
+                    : "Delivery accepted successfully! Request removed from all other delivery partners.",
                 status = "Assigned",
+                isScheduledFuture,
+                rentalStartDate = delivery.Rental?.StartDate.ToString("yyyy-MM-dd"),
                 destroyedOtherRequests = destroyedRequestsCount
             });
         }
 
         // =====================
-        // CONFIRM PICKUP (By Courier with Owner OTP & Condition Photos)
+        // CONFIRM PICKUP (By Courier — No OTP Required; Enforces Advance Booking StartDate!)
         // POST: api/deliveries/{id}/pickup
         // =====================
         [HttpPost("{id}/pickup")]
-        public async Task<IActionResult> ConfirmPickup(int id, [FromBody] PickupDeliveryDto dto)
+        public async Task<IActionResult> ConfirmPickup(int id, [FromBody] PickupDeliveryDto? dto = null)
         {
             var delivery = await _context.Deliveries
                 .Include(d => d.Rental)
@@ -857,46 +875,46 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (delivery.Status != "Assigned" && delivery.Status != "HeadingToPickup")
                 return BadRequest(new { message = "Delivery is not ready for pickup!" });
 
-            // Validate Pickup OTP
-            if (!string.Equals(delivery.PickupOtp?.Trim(), dto.PickupOtp?.Trim(), StringComparison.OrdinalIgnoreCase))
+            // Advance Booking Date Gate: Rider can accept early, but CANNOT confirm pickup before the rental's scheduled StartDate!
+            if (delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date)
             {
-                return BadRequest(new { message = "Invalid Pickup OTP! Ask owner for their 4-digit handover code." });
+                return BadRequest(new
+                {
+                    message = $"Scheduled advance delivery is for {delivery.Rental.StartDate:MMM dd, yyyy}. You have accepted the request, but pickup can only be confirmed on {delivery.Rental.StartDate:MMM dd, yyyy}!"
+                });
             }
 
             delivery.Status = "InTransit";
             delivery.PickedUpAt = DateTime.UtcNow;
-            if (!string.IsNullOrEmpty(dto.ConditionPhotos))
+            if (!string.IsNullOrEmpty(dto?.ConditionPhotos))
             {
                 delivery.ConditionPhotos = dto.ConditionPhotos;
             }
 
-            // Update rental status to Active/Rented
+            // Notify Renter
             if (delivery.Rental != null)
             {
-                delivery.Rental.Status = "Rented";
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = delivery.Rental.RenterId,
+                    ProductId = delivery.Rental.ProductId,
+                    Title = "Item Picked Up!",
+                    Message = $"Courier {delivery.Courier?.Username} has picked up your item and is on the way to you.",
+                    Type = "Delivery",
+                    CreatedAt = DateTime.UtcNow
+                });
             }
 
-            // Notify Renter
-            _context.Notifications.Add(new Notification
-            {
-                UserId = delivery.Rental.RenterId,
-                ProductId = delivery.Rental.ProductId,
-                Title = "Item Picked Up!",
-                Message = $"Courier {delivery.Courier?.Username} has picked up your item and is on the way to you.",
-                Type = "Delivery",
-                CreatedAt = DateTime.UtcNow
-            });
-
             await _context.SaveChangesAsync();
-            return Ok(new { message = "Pickup verified! Item is now in transit.", status = "InTransit" });
+            return Ok(new { message = "Pickup confirmed! Item is now in transit.", status = "InTransit" });
         }
 
         // =====================
-        // CONFIRM DROPOFF (By Courier with Renter OTP)
+        // CONFIRM DROPOFF (By Courier — No OTP Required; Enforces Advance Booking StartDate & Unlocks Return!)
         // POST: api/deliveries/{id}/dropoff
         // =====================
         [HttpPost("{id}/dropoff")]
-        public async Task<IActionResult> ConfirmDropoff(int id, [FromBody] DropoffDeliveryDto dto)
+        public async Task<IActionResult> ConfirmDropoff(int id, [FromBody] DropoffDeliveryDto? dto = null)
         {
             var delivery = await _context.Deliveries
                 .Include(d => d.Rental)
@@ -909,36 +927,48 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (delivery.Status != "InTransit" && delivery.Status != "PickedUp")
                 return BadRequest(new { message = "Delivery is not in transit!" });
 
-            // Validate Dropoff OTP
-            if (!string.Equals(delivery.DropoffOtp?.Trim(), dto.DropoffOtp?.Trim(), StringComparison.OrdinalIgnoreCase))
+            // Advance Booking Date Gate: Cannot confirm delivery before the rental's scheduled StartDate!
+            if (delivery.Rental != null && DateTime.Today < delivery.Rental.StartDate.Date)
             {
-                return BadRequest(new { message = "Invalid Delivery OTP! Ask renter for their 4-digit delivery code." });
+                return BadRequest(new
+                {
+                    message = $"Scheduled advance delivery is for {delivery.Rental.StartDate:MMM dd, yyyy}. Delivery can only be confirmed on {delivery.Rental.StartDate:MMM dd, yyyy}!"
+                });
             }
 
             delivery.Status = "Delivered";
             delivery.DeliveredAt = DateTime.UtcNow;
 
-            // Notify Owner
-            _context.Notifications.Add(new Notification
+            // Mark rental Active once rider confirms Delivered (now Renter's Return button unlocks!)
+            if (delivery.Rental != null && delivery.Rental.Status != "Completed" && delivery.Rental.Status != "Cancelled")
             {
-                UserId = delivery.Rental.OwnerId,
-                ProductId = delivery.Rental.ProductId,
-                Title = "Item Delivered!",
-                Message = $"Your item has been safely delivered to the renter by {delivery.Courier?.Username}.",
-                Type = "Delivery",
-                CreatedAt = DateTime.UtcNow
-            });
+                delivery.Rental.Status = "Active";
+            }
 
-            // Notify Renter
-            _context.Notifications.Add(new Notification
+            // Notify Owner
+            if (delivery.Rental != null)
             {
-                UserId = delivery.Rental.RenterId,
-                ProductId = delivery.Rental.ProductId,
-                Title = "Rental Delivered!",
-                Message = "Your rental has been successfully delivered. Enjoy your product!",
-                Type = "Delivery",
-                CreatedAt = DateTime.UtcNow
-            });
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = delivery.Rental.OwnerId,
+                    ProductId = delivery.Rental.ProductId,
+                    Title = "Item Delivered!",
+                    Message = $"Your item has been safely delivered to the renter by {delivery.Courier?.Username}.",
+                    Type = "Delivery",
+                    CreatedAt = DateTime.UtcNow
+                });
+
+                // Notify Renter
+                _context.Notifications.Add(new Notification
+                {
+                    UserId = delivery.Rental.RenterId,
+                    ProductId = delivery.Rental.ProductId,
+                    Title = "Rental Delivered!",
+                    Message = "Your rental has been successfully delivered. Enjoy your product!",
+                    Type = "Delivery",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
 
             await _context.SaveChangesAsync();
             return Ok(new { message = "Delivery confirmed! Item successfully handed over to renter.", status = "Delivered" });

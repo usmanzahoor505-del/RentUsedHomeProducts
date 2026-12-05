@@ -34,7 +34,7 @@ import {
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
-import api, { API_URL } from "../utils/api";
+import api, { API_URL, IMAGE_BASE_URL } from "../utils/api";
 import { getCityCoords, requestLocationPermission, fetchUserCurrentLocation } from "../utils/locationUtils";
 
 const { width } = Dimensions.get("window");
@@ -528,7 +528,11 @@ export default function CourierHomeScreen() {
                   <View style={styles.productThumbBox}>
                     {item.product?.primaryImage ? (
                       <Image
-                        source={{ uri: item.product.primaryImage }}
+                        source={{
+                          uri: item.product.primaryImage.startsWith("/")
+                            ? IMAGE_BASE_URL + item.product.primaryImage
+                            : item.product.primaryImage,
+                        }}
                         style={styles.productThumb}
                       />
                     ) : (
@@ -541,7 +545,13 @@ export default function CourierHomeScreen() {
                     </Text>
                     <Text style={styles.jobPickupDistance}>
                       📍 {item.distanceToPickupKm > 0 ? `${item.distanceToPickupKm} km from you` : "Near you"}
+                      {item.rentalStartDate ? ` • 📅 ${item.rentalStartDate}` : ""}
                     </Text>
+                    {item.isScheduledFuture && (
+                      <Text style={{ fontSize: 10, fontWeight: "700", color: "#B45309", marginTop: 2 }}>
+                        Advance Booking (Accept now, confirm on {item.rentalStartDate})
+                      </Text>
+                    )}
                   </View>
                   <View style={styles.feeBadge}>
                     <Text style={styles.feeLabel}>Earn</Text>

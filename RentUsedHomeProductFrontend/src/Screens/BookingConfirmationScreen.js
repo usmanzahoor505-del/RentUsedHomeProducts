@@ -16,7 +16,7 @@ import { CheckCircle, Calendar, User, MapPin, XCircle } from "lucide-react-nativ
 import { useDateFilter } from "../context/DateFilterContext";
 import { format } from "date-fns";
 import axios from "axios";
-import { API_URL } from "../utils/api";
+import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 
 export default function BookingConfirmationScreen() {
   const navigate = useNavigate();
@@ -57,7 +57,10 @@ export default function BookingConfirmationScreen() {
 
   const start = new Date(booking.startDate);
   const end = new Date(booking.endDate);
-  const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) || 1;
+  const diffDays = Math.max(1, Math.round(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1);
+  const resolvedProductImage = booking.product?.primaryImage
+    ? (booking.product.primaryImage.startsWith("/") ? IMAGE_BASE_URL + booking.product.primaryImage : booking.product.primaryImage)
+    : "https://images.unsplash.com/photo-1640955014216-75201056c829?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=800&h=600";
 
   const handleCancelBooking = () => {
     Alert.alert(
@@ -113,7 +116,7 @@ export default function BookingConfirmationScreen() {
 
         {/* Confirmation Card */}
         <View style={styles.card}>
-          <Image source={{ uri: booking.product?.primaryImage || "https://images.unsplash.com/photo-1640955014216-75201056c829?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=800&h=600" }} style={styles.productImage} />
+          <Image source={{ uri: resolvedProductImage }} style={styles.productImage} />
           
           <View style={styles.cardContent}>
             <Text style={styles.productName}>{booking.product?.title}</Text>

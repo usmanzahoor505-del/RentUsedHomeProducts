@@ -34,30 +34,40 @@ export default function RentalDetailScreen() {
       
       const start = item.startDate ? new Date(item.startDate) : new Date();
       const end = item.endDate ? new Date(item.endDate) : new Date();
-      const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) || 1;
+      const diffDays = Math.max(1, Math.round(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1);
 
       let primaryImage = item.product?.primaryImage || "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
       if (primaryImage.startsWith('/')) {
         primaryImage = IMAGE_BASE_URL + primaryImage;
       }
 
+      const normStatus = (item.status || "pending").toLowerCase();
+      const hasDelivery = item.deliveryOption === "CourierDelivery" || !!item.delivery;
+      const delStatus = item.delivery?.status || null;
+      const isDeliveredByRider = (delStatus || "").toLowerCase() === "delivered";
+      const isActiveState = normStatus === "active" || normStatus === "rented";
+      // Hide Return button for CourierDelivery until the rider marks status as Delivered!
+      const canReturn = isActiveState && (!hasDelivery || isDeliveredByRider);
+
       setRental({
         id: item.rentalId,
         productImage: primaryImage,
         productName: item.product?.title || "Product",
-        status: item.status?.toLowerCase() || "pending",
+        status: normStatus,
         totalAmount: item.totalAmount || 0,
         startDate: start.toLocaleDateString(),
         endDate: end.toLocaleDateString(),
         numberOfDays: diffDays,
         pricePerDay: item.product?.pricePerDay || 0,
         ownerName: item.owner?.username || "Owner",
-        ownerRating: item.ownerRating || 0,
-        canReturn: item.status?.toLowerCase() === "active",
+        ownerRating: Number(item.ownerRating || item.owner?.avgRating || 0).toFixed(1),
+        canReturn,
         deliveryOption: item.deliveryOption,
         deliveryFee: item.deliveryFee,
-        hasDelivery: item.deliveryOption === "CourierDelivery" || !!item.delivery,
-        deliveryStatus: item.delivery?.status
+        hasDelivery,
+        deliveryStatus: delStatus,
+        isDeliveredByRider,
+        isActiveState,
       });
     } catch (error) {
       console.error("Fetch Rental Error:", error);
@@ -225,7 +235,7 @@ export default function RentalDetailScreen() {
         </View>
 
         {/* Action Banners */}
-        {rental.canReturn && rental.status === "active" && (
+        {rental.canReturn && (
           <View style={styles.alertBanner}>
             <View style={styles.alertHeader}>
               <AlertCircle size={20} color="#6D28D9" style={{ marginRight: 10 }} />
@@ -239,6 +249,20 @@ export default function RentalDetailScreen() {
               <Text style={styles.bulletItem}>• Clean the product if needed</Text>
               <Text style={styles.bulletItem}>• Pack all original accessories</Text>
             </View>
+          </View>
+        )}
+
+        {rental.isActiveState && rental.hasDelivery && !rental.isDeliveredByRider && (
+          <View style={[styles.alertBanner, { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE" }]}>
+            <View style={styles.alertHeader}>
+              <Truck size={20} color="#1D4ED8" style={{ marginRight: 10 }} />
+              <Text style={[styles.alertTitle, { color: "#1E40AF" }]}>
+                Delivery in Progress ({rental.deliveryStatus || "Pending"})
+              </Text>
+            </View>
+            <Text style={[styles.alertDesc, { color: "#1E3A8A", marginBottom: 0 }]}>
+              The Return button will appear automatically once the delivery rider marks this product as Delivered.
+            </Text>
           </View>
         )}
 
@@ -300,7 +324,7 @@ export default function RentalDetailScreen() {
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={styles.deliveryTrackTitle}>Live Courier Tracking</Text>
               <Text style={styles.deliveryTrackSubtitle}>
-                View real-time map, rider location & handover OTP
+                View real-time map, rider location & send delivery request
               </Text>
             </View>
             <ChevronRight size={20} color="#9333EA" />
@@ -309,8 +333,8 @@ export default function RentalDetailScreen() {
 
       </ScrollView>
 
-      {/* Footer Return Button */}
-      {rental.canReturn && rental.status === "active" && (
+      {/* Footer Return Button (Hidden for CourierDelivery until Rider status is Delivered!) */}
+      {rental.canReturn && (
         <SafeAreaView style={styles.footer}>
           <TouchableOpacity 
             style={styles.returnBtn}
@@ -397,13 +421,16 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
+    alignItems: "flex-start",
+    gap: 10,
+    marginBottom: 16,
   },
   productName: {
-    fontSize: 22,
+    flex: 1,
+    fontSize: 19,
     fontWeight: "bold",
     color: "#111827",
+    lineHeight: 25,
   },
   statusBadge: {
     paddingHorizontal: 10,

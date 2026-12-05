@@ -279,6 +279,8 @@ export default function DeliveryTrackingScreen() {
                   ? "Delivered successfully"
                   : isPickedUp
                   ? "In Transit — Rider is heading to delivery location"
+                  : deliveryData.isScheduledFuture && deliveryData.rentalStartDate
+                  ? `Scheduled Advance Delivery for ${deliveryData.rentalStartDate} — Rider accepted! Confirmation unlocks on that date.`
                   : "Assigned — Rider is heading to owner for pickup"}
               </Text>
             </View>
@@ -401,38 +403,7 @@ export default function DeliveryTrackingScreen() {
           </View>
         )}
 
-        {/* ROLE SPECIFIC OTP CODES (Crucial for secure handover) */}
-        {isOwner && !isPickedUp && deliveryData.pickupOtp && (
-          <View style={styles.otpCard}>
-            <View style={styles.otpHeader}>
-              <KeyRound size={20} color="#9333EA" />
-              <Text style={styles.otpCardTitle}>Your Pickup Handover Code</Text>
-            </View>
-            <View style={styles.otpCodeBox}>
-              <Text style={styles.otpCodeText}>{deliveryData.pickupOtp}</Text>
-            </View>
-            <Text style={styles.otpInstruction}>
-              Give this 4-digit code to the courier after he inspects and takes photos of your item before taking it.
-            </Text>
-          </View>
-        )}
-
-        {isRenter && !isDelivered && deliveryData.dropoffOtp && (
-          <View style={styles.otpCard}>
-            <View style={styles.otpHeader}>
-              <KeyRound size={20} color="#10B981" />
-              <Text style={[styles.otpCardTitle, { color: "#10B981" }]}>Your Delivery Handover Code</Text>
-            </View>
-            <View style={[styles.otpCodeBox, { borderColor: "#A7F3D0", backgroundColor: "#ECFDF5" }]}>
-              <Text style={[styles.otpCodeText, { color: "#059669" }]}>{deliveryData.dropoffOtp}</Text>
-            </View>
-            <Text style={styles.otpInstruction}>
-              Share this 4-digit code with the courier rider when he arrives at your doorstep to confirm you received the item.
-            </Text>
-          </View>
-        )}
-
-        {/* Condition Inspection Photos (Crucial Proof for Owner & Renter) */}
+        {/* Condition Inspection Photos (Proof for Owner & Renter) */}
         {conditionPhotos.length > 0 && (
           <View style={styles.photosSection}>
             <View style={styles.photosSectionHeader}>

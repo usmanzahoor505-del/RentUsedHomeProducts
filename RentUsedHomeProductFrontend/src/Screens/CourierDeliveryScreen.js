@@ -29,7 +29,7 @@ import {
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
-import api from "../utils/api";
+import api, { IMAGE_BASE_URL } from "../utils/api";
 
 const { width } = Dimensions.get("window");
 
@@ -43,11 +43,7 @@ export default function CourierDeliveryScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [isGpsStreaming, setIsGpsStreaming] = useState(true);
 
-  // Form Inputs
-  const [pickupOtpInput, setPickupOtpInput] = useState("");
-  const [dropoffOtpInput, setDropoffOtpInput] = useState("");
-  
-  // 3-Point Condition Photos (Mock / Upload URLs to prevent disputes)
+  // 3-Point Condition Photos (Proof to prevent disputes)
   const [photos, setPhotos] = useState([
     "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=500&auto=format&fit=crop",
     "https://images.unsplash.com/photo-1541807084-5c52b6b3adef?w=500&auto=format&fit=crop",
@@ -133,41 +129,56 @@ export default function CourierDeliveryScreen() {
     });
   };
 
-  // Step 1: Confirm Pickup from Owner with OTP + Condition Photos
+  const isFutureScheduled = (() => {
+    if (!delivery) return false;
+    if (delivery.isScheduledFuture) return true;
+    if (delivery.rentalStartDate) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const start = new Date(delivery.rentalStartDate + "T00:00:00");
+      return start > today;
+    }
+    return false;
+  })();
+
+  // Step 1: Confirm Pickup from Owner (No OTP needed; blocked until scheduled rental StartDate!)
   const handleConfirmPickup = async () => {
-    if (!pickupOtpInput.trim()) {
-      Alert.alert("OTP Required", "Please ask the owner for their 4-digit pickup code.");
+    if (isFutureScheduled) {
+      Alert.alert(
+        "Advance Booking Date Not Reached",
+        `This delivery is scheduled for ${delivery.rentalStartDate}. You have accepted the job — pickup can only be confirmed on ${delivery.rentalStartDate}.`
+      );
       return;
     }
     setSubmitting(true);
     try {
       const photosJson = JSON.stringify(photos);
-      const res = await api.post(`/deliveries/${id}/pickup`, {
-        pickupOtp: pickupOtpInput.trim(),
+      await api.post(`/deliveries/${id}/pickup`, {
         conditionPhotos: photosJson,
       });
-      Alert.alert("Pickup Confirmed! ✅", "Product received in good condition. You are now heading to the renter.");
+      Alert.alert("Pickup Confirmed! ✅", "Product picked up from owner. You are now heading to the renter.");
       fetchDeliveryDetails();
     } catch (error) {
-      const msg = error.response?.data?.message || "Invalid OTP code. Please try again.";
-      Alert.alert("Pickup Verification Failed", msg);
+      const msg = error.response?.data?.message || "Could not confirm pickup. Please try again.";
+      Alert.alert("Pickup Notice", msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Step 2: Confirm Dropoff to Renter with OTP
+  // Step 2: Confirm Dropoff to Renter (No OTP needed; blocked until scheduled rental StartDate!)
   const handleConfirmDropoff = async () => {
-    if (!dropoffOtpInput.trim()) {
-      Alert.alert("OTP Required", "Please ask the renter for their 4-digit delivery code.");
+    if (isFutureScheduled) {
+      Alert.alert(
+        "Advance Booking Date Not Reached",
+        `This delivery is scheduled for ${delivery.rentalStartDate}. Delivery can only be confirmed on ${delivery.rentalStartDate}.`
+      );
       return;
     }
     setSubmitting(true);
     try {
-      const res = await api.post(`/deliveries/${id}/dropoff`, {
-        dropoffOtp: dropoffOtpInput.trim(),
-      });
-      Alert.alert("Delivery Completed! 🎉", "Great job! The item has been safely delivered and payment fee recorded.", [
+      await api.post(`/deliveries/${id}/dropoff`, {});
+      Alert.alert("Delivery Completed! 🎉", "Great job! The item has been marked as Delivered and the renter has been notified.", [
         {
           text: "Back to Jobs",
           onPress: () => navigate("/courier-home"),
@@ -175,8 +186,8 @@ export default function CourierDeliveryScreen() {
       ]);
       fetchDeliveryDetails();
     } catch (error) {
-      const msg = error.response?.data?.message || "Invalid OTP code. Please check with renter.";
-      Alert.alert("Dropoff Verification Failed", msg);
+      const msg = error.response?.data?.message || "Could not confirm delivery. Please try again.";
+      Alert.alert("Delivery Notice", msg);
     } finally {
       setSubmitting(false);
     }
@@ -327,18 +338,52 @@ export default function CourierDeliveryScreen() {
           />
         </View>
 
+        {/* Advance Booking Date Lock Banner (Accepted early, unlocks on rental StartDate!) */}
+        {isFutureScheduled && !isDelivered && (
+          <View style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: "#FFFBEB",
+            borderWidth: 1.5,
+            borderColor: "#FDE68A",
+            borderRadius: 14,
+            padding: 12,
+            marginTop: 14,
+          }}>
+            <AlertCircle size={20} color="#D97706" style={{ marginRight: 10 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: "800", color: "#92400E" }}>
+                📅 Scheduled Advance Delivery ({delivery.rentalStartDate})
+              </Text>
+              <Text style={{ fontSize: 11, color: "#B45309", marginTop: 2, lineHeight: 16 }}>
+                You have accepted this delivery request. Pickup & delivery confirmation will unlock on {delivery.rentalStartDate}.
+              </Text>
+            </View>
+          </View>
+        )}
+
         {/* Product Summary Box */}
         <View style={styles.productCard}>
           <View style={styles.productThumbWrap}>
             {delivery.product?.primaryImage ? (
-              <Image source={{ uri: delivery.product.primaryImage }} style={styles.productThumb} />
+              <Image
+                source={{
+                  uri: delivery.product.primaryImage.startsWith("/")
+                    ? IMAGE_BASE_URL + delivery.product.primaryImage
+                    : delivery.product.primaryImage,
+                }}
+                style={styles.productThumb}
+              />
             ) : (
               <Package size={28} color="#9333EA" />
             )}
           </View>
           <View style={styles.productMeta}>
-            <Text style={styles.productTitle}>{delivery.product?.title || "Rental Package"}</Text>
-            <Text style={styles.productPrice}>Daily Rate: Rs. {delivery.product?.pricePerDay}/day</Text>
+            <Text style={styles.productTitle} numberOfLines={2}>{delivery.product?.title || "Rental Package"}</Text>
+            <Text style={styles.productPrice}>
+              Daily Rate: Rs. {delivery.product?.pricePerDay}/day
+              {delivery.rentalStartDate ? ` • Date: ${delivery.rentalStartDate}` : ""}
+            </Text>
           </View>
         </View>
 
@@ -403,27 +448,19 @@ export default function CourierDeliveryScreen() {
                 ))}
               </View>
 
-              {/* Owner OTP Input */}
-              <Text style={styles.otpInputLabel}>Enter Owner's 4-Digit Handover Code:</Text>
-              <TextInput
-                style={styles.otpInput}
-                placeholder="e.g. 4829"
-                value={pickupOtpInput}
-                onChangeText={setPickupOtpInput}
-                keyboardType="number-pad"
-                maxLength={4}
-                placeholderTextColor="#9CA3AF"
-              />
-
               <TouchableOpacity
-                style={[styles.primaryActionBtn, submitting && styles.btnDisabled]}
+                style={[styles.primaryActionBtn, (submitting || isFutureScheduled) && styles.btnDisabled]}
                 onPress={handleConfirmPickup}
-                disabled={submitting}
+                disabled={submitting || isFutureScheduled}
               >
                 {submitting ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.primaryActionBtnText}>Verify OTP & Confirm Pickup</Text>
+                  <Text style={styles.primaryActionBtnText}>
+                    {isFutureScheduled
+                      ? `Pickup Unlocks on ${delivery.rentalStartDate}`
+                      : "Confirm Pickup"}
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -481,26 +518,19 @@ export default function CourierDeliveryScreen() {
 
           {isPickedUp && !isDelivered && (
             <View style={styles.verificationBox}>
-              <Text style={styles.otpInputLabel}>Enter Renter's 4-Digit Delivery Code:</Text>
-              <TextInput
-                style={styles.otpInput}
-                placeholder="e.g. 7153"
-                value={dropoffOtpInput}
-                onChangeText={setDropoffOtpInput}
-                keyboardType="number-pad"
-                maxLength={4}
-                placeholderTextColor="#9CA3AF"
-              />
-
               <TouchableOpacity
-                style={[styles.completeActionBtn, submitting && styles.btnDisabled]}
+                style={[styles.completeActionBtn, (submitting || isFutureScheduled) && styles.btnDisabled]}
                 onPress={handleConfirmDropoff}
-                disabled={submitting}
+                disabled={submitting || isFutureScheduled}
               >
                 {submitting ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.primaryActionBtnText}>Verify OTP & Complete Delivery</Text>
+                  <Text style={styles.primaryActionBtnText}>
+                    {isFutureScheduled
+                      ? `Delivery Unlocks on ${delivery.rentalStartDate}`
+                      : "Mark as Delivered"}
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
