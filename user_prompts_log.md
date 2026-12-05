@@ -1634,3 +1634,20 @@ This document records all prompts and instructions provided by the user in this 
   3. **Live Verification & Git Sync**:
      - Verified all 5 logins via `POST /api/users/login` (`HTTP 200`), all 15 products via `GET /api/products`, all `15 / 15` product images via `HTTP 200 HEAD`, and both riders on `GET /api/deliveries/couriers/nearby`.
      - Committed and pushed seed script & product photos to `origin/main`.
+
+---
+
+### Prompt 79
+- **Timestamp**: 2026-12-05T17:07:38+05:00
+- **Prompt**:
+  ```text
+  also add one more account for rawalpindi also add reviews of the products
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Added Second Rawalpindi Account (`reset_and_seed_clean_pakistani_db.sql`)**:
+     - Added User ID `6` — **Suleman Khan** (`suleman@easyrent.pk` / `123456`, Rawalpindi, `0315-7788990`, CNIC `37405-4455667-9`, GPS `33.6261, 73.0714`), giving Rawalpindi both an Owner (`usman@easyrent.pk`) and a local Renter (`suleman@easyrent.pk`).
+  3. **Added 33 Authentic Pakistani Reviews Across All 15 Products**:
+     - Inserted 33 historical `Completed` rentals (past dates Sep–Nov 2026 so zero conflicts with Dec 2026+ bookings) with realistic Pakistani product/owner/renter reviews (2–3 reviews per product across Rawalpindi, Lahore, and Islamabad) and recalculated exact `avg_rating` on every product from its reviews.
+  4. **Verified Live & Synced to GitHub**:
+     - Verified all 6 logins (`HTTP 200`), all 15 products available on Dec 2026 date filter with `reviewCount` 2–3 and `avgRating` 4.6–5.0, and pushed to `origin/main`.
