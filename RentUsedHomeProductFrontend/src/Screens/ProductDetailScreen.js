@@ -128,17 +128,37 @@ export default function ProductDetailScreen() {
     }
   };
 
-  if (isLoading || !product) {
+  if (isLoading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
         <ActivityIndicator size="large" color="#9333EA" />
-      </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!product) {
+    return (
+      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+        <AlertCircle size={44} color="#DC2626" />
+        <Text style={{ fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 12 }}>Product not found</Text>
+        <TouchableOpacity
+          style={{ marginTop: 16, backgroundColor: "#9333EA", paddingHorizontal: 20, paddingVertical: 11, borderRadius: 12 }}
+          onPress={() => navigate(-1)}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Go Back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
     );
   }
 
   const productImages = product.images && product.images.length > 0 
-    ? product.images.map(img => img.imageUrl.startsWith('/') ? IMAGE_BASE_URL + img.imageUrl : img.imageUrl) 
+    ? product.images
+        .filter(img => img && img.imageUrl)
+        .map(img => img.imageUrl.startsWith('/') ? IMAGE_BASE_URL + img.imageUrl : img.imageUrl)
     : ["https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80"];
+  if (productImages.length === 0) {
+    productImages.push("https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80");
+  }
 
   const nextImage = () => {
     setCurrentImageIndex((prev) => (prev + 1) % productImages.length);
@@ -170,28 +190,39 @@ export default function ProductDetailScreen() {
   const isOwner = Boolean(isLoggedIn && userId && (product.userId === userId || product.owner?.userId === userId || product.ownerId === userId));
 
   return (
-    <View style={styles.container}>
-      {/* Dynamic Header */}
+    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+      {/* Floating Header */}
       <View style={styles.header}>
         <TouchableOpacity 
           style={styles.backBtn} 
           onPress={() => navigate(-1)}
         >
-          <ArrowLeft size={24} color="#111827" />
+          <ArrowLeft size={22} color="#111827" />
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.backBtn} 
           onPress={handleToggleWishlist}
         >
-          <Heart size={24} color={inWishlist ? "#EF4444" : "#111827"} fill={inWishlist ? "#EF4444" : "none"} />
+          <Heart size={22} color={inWishlist ? "#EF4444" : "#111827"} fill={inWishlist ? "#EF4444" : "none"} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Carousel */}
         <View style={styles.carouselContainer}>
           <Image source={{ uri: productImages[currentImageIndex] }} style={styles.mainImage} />
           
+          {productImages.length > 1 && (
+            <View style={styles.carouselControls}>
+              <TouchableOpacity style={styles.arrowBtn} onPress={prevImage} activeOpacity={0.8}>
+                <ChevronLeft size={20} color="#111827" />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.arrowBtn} onPress={nextImage} activeOpacity={0.8}>
+                <ChevronRight size={20} color="#111827" />
+              </TouchableOpacity>
+            </View>
+          )}
+
           {hasDatesSelected ? (
             <View style={[styles.badge, { backgroundColor: isAvailableForDates ? "#22C55E" : "#EF4444" }]}>
               <Text style={styles.badgeText}>
@@ -274,15 +305,15 @@ export default function ProductDetailScreen() {
               />
             </View>
             <View style={styles.locationBox}>
-              <MapPin size={16} color="#6B7280" />
-              <Text style={styles.locationText}>{product.location || "Location N/A"}</Text>
+              <MapPin size={15} color="#6B7280" />
+              <Text style={styles.locationText} numberOfLines={1}>{product.location || "Location N/A"}</Text>
             </View>
           </View>
 
           {/* Owner Details */}
           <TouchableOpacity 
             style={styles.ownerCard}
-            onPress={() => navigate("/vendor/" + (product.owner?.userId))}
+            onPress={() => product.owner?.userId && navigate("/vendor/" + product.owner.userId)}
           >
             <View style={styles.ownerInfo}>
               <View style={[styles.avatar, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#F3F4F6' }]}>
@@ -290,14 +321,15 @@ export default function ProductDetailScreen() {
                   {product.owner?.username?.[0]?.toUpperCase() || "U"}
                 </Text>
               </View>
-              <View>
-                <Text style={styles.ownerName}>{product.owner?.username || "Vendor"}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.ownerName} numberOfLines={1}>{product.owner?.username || "Vendor"}</Text>
                 <View style={styles.ownerRating}>
                   <Star size={12} color="#FBBF24" fill="#FBBF24" />
-                  <Text style={styles.ownerRatingText}>Owner Profile</Text>
+                  <Text style={styles.ownerRatingText}>View Owner Profile</Text>
                 </View>
               </View>
             </View>
+            <ChevronRight size={18} color="#9CA3AF" />
           </TouchableOpacity>
 
           {/* Pricing Card */}
@@ -313,7 +345,9 @@ export default function ProductDetailScreen() {
           <View style={styles.conditionSection}>
             <View style={styles.conditionHeader}>
               <Text style={styles.conditionTitle}>Condition</Text>
-              <Text style={styles.conditionScore}>{product.condition}</Text>
+              <Text style={styles.conditionScore}>
+                {product.condition != null ? `${product.condition}/10` : "Good"}
+              </Text>
             </View>
           </View>
 
@@ -377,7 +411,7 @@ export default function ProductDetailScreen() {
                       </View>
                       <View style={{ flex: 1 }}>
                         <View style={styles.reviewerNameRow}>
-                          <Text style={styles.reviewerNameText}>
+                          <Text style={styles.reviewerNameText} numberOfLines={1}>
                             {rev.renterName || "Verified Renter"}
                           </Text>
                           <Text style={styles.verifiedTag}>Verified Renter</Text>
@@ -404,7 +438,7 @@ export default function ProductDetailScreen() {
                       </Text>
                     ) : (
                       <Text style={styles.noCommentText}>
-                        Left a {rev.productRating || 5}-star rating without additional comments.
+                        Left a {Number(rev.productRating || 5).toFixed(1)}-star rating without additional comments.
                       </Text>
                     )}
                   </View>
@@ -423,11 +457,11 @@ export default function ProductDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Footer Button */}
-      <SafeAreaView style={styles.footer}>
+      {/* Non-absolute Flex Footer (cleanly respects SafeAreaView bottom inset!) */}
+      <View style={styles.footer}>
         {isOwner ? (
           <View style={[styles.bookBtn, { backgroundColor: "#6B7280" }]}>
-            <Text style={styles.bookBtnText}>Your Listed Product</Text>
+            <Text style={styles.bookBtnText} numberOfLines={1}>Your Listed Product</Text>
           </View>
         ) : hasDatesSelected && !isAvailableForDates ? (
           <TouchableOpacity 
@@ -435,7 +469,7 @@ export default function ProductDetailScreen() {
             onPress={handleToggleWishlist}
           >
             <Bell size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-            <Text style={styles.bookBtnText}>
+            <Text style={styles.bookBtnText} numberOfLines={1}>
               {inWishlist ? "In Wishlist (Alert Active)" : "Notify Me When Available"}
             </Text>
           </TouchableOpacity>
@@ -444,7 +478,7 @@ export default function ProductDetailScreen() {
             style={styles.bookBtn}
             onPress={handleBooking}
           >
-            <Text style={styles.bookBtnText}>
+            <Text style={styles.bookBtnText} numberOfLines={1}>
               {!isLoggedIn 
                 ? "Sign In to Book" 
                 : hasDatesSelected 
@@ -453,8 +487,8 @@ export default function ProductDetailScreen() {
             </Text>
           </TouchableOpacity>
         )}
-      </SafeAreaView>
-    </View>
+      </View>
+    </SafeAreaView>
   );
 }
 
@@ -465,18 +499,18 @@ const styles = StyleSheet.create({
   },
   header: {
     position: "absolute",
-    top: 40,
-    left: 20,
-    right: 20,
+    top: 44,
+    left: 16,
+    right: 16,
     zIndex: 10,
     flexDirection: "row",
     justifyContent: "space-between",
   },
   backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.9)",
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255,255,255,0.92)",
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#000",
@@ -486,10 +520,10 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   scrollContent: {
-    paddingBottom: 100,
+    paddingBottom: 24,
   },
   carouselContainer: {
-    height: 400,
+    height: 360,
     position: "relative",
   },
   mainImage: {
@@ -498,8 +532,8 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: "absolute",
-    top: 100,
-    right: 20,
+    top: 68,
+    right: 16,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -561,6 +595,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   statusInfo: {
+    flex: 1,
     marginLeft: 12,
   },
   statusTitle: {
@@ -573,16 +608,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: "bold",
     color: "#111827",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   metaRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 24,
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 20,
   },
   ratingBox: {
     flexDirection: "row",
@@ -602,11 +639,13 @@ const styles = StyleSheet.create({
   locationBox: {
     flexDirection: "row",
     alignItems: "center",
+    flexShrink: 1,
   },
   locationText: {
     fontSize: 14,
     color: "#6B7280",
     marginLeft: 4,
+    flexShrink: 1,
   },
   priceCard: {
     backgroundColor: "#F5F3FF",
@@ -681,8 +720,10 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   ownerInfo: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    marginRight: 8,
   },
   avatar: {
     width: 60,
@@ -735,30 +776,28 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   bookBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
+    paddingHorizontal: 16,
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#9333EA",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 6,
   },
   bookBtnText: {
     color: "#FFFFFF",
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "bold",
   },
   disabledBtn: {
@@ -856,8 +895,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   reviewerNameText: {
+    flex: 1,
     fontSize: 14,
     fontWeight: "700",
     color: "#111827",

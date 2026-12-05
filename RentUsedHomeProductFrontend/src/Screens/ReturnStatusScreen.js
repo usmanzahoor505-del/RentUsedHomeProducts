@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate, useParams } from "react-router";
-import { CheckCircle, Clock, Star, ArrowRight } from "lucide-react-native";
+import { CheckCircle, Clock, Star, ArrowRight, ArrowLeft } from "lucide-react-native";
 
 const { width } = Dimensions.get("window");
 
@@ -19,6 +19,12 @@ export default function ReturnStatusScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigate("/my-rentals")}>
+          <ArrowLeft size={22} color="#111827" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Return Status</Text>
+      </View>
       <ScrollView 
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -74,7 +80,7 @@ export default function ReturnStatusScreen() {
               </View>
               <View style={styles.stepInfo}>
                 <Text style={styles.stepTitle}>Rate Your Experience</Text>
-                <Text style={styles.stepDesc}>Share your feedback about the rental Process</Text>
+                <Text style={styles.stepDesc}>Share your feedback about the rental process</Text>
               </View>
             </View>
           </View>
@@ -82,7 +88,7 @@ export default function ReturnStatusScreen() {
           {/* Buttons */}
           <TouchableOpacity 
             style={styles.rateBtn}
-            onPress={() => navigate("/ratings")}
+            onPress={() => navigate(id ? "/customer-rate-return/" + id : "/my-rentals")}
           >
             <Star size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
             <Text style={styles.rateBtnText}>Rate Now</Text>
@@ -110,6 +116,29 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F9FAFB",
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: "#FFFFFF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
+  },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#F3F4F6",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#111827",
   },
   scrollContent: {
     flexGrow: 1,

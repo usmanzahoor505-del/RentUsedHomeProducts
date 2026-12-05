@@ -397,7 +397,8 @@ export default function BookingScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <Text>Loading...</Text>
+        <ActivityIndicator size="large" color="#9333EA" />
+        <Text style={{ marginTop: 10, color: "#6B7280" }}>Loading product details...</Text>
       </SafeAreaView>
     );
   }
@@ -412,7 +413,12 @@ export default function BookingScreen() {
         <Text style={styles.headerTitle}>Advanced Booking</Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Date Selection Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Select Rental Period</Text>
@@ -750,7 +756,7 @@ export default function BookingScreen() {
                     >
                       <View style={{ flex: 1, marginRight: 8 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <Text style={styles.courierName}>{c.username}</Text>
+                          <Text style={styles.courierName} numberOfLines={1}>{c.username}</Text>
                           <View
                             style={[
                               styles.onlineDot,
@@ -762,7 +768,7 @@ export default function BookingScreen() {
                           </Text>
                         </View>
                         <Text style={styles.courierMeta}>
-                          {c.vehicleType} ({c.vehiclePlate}) • ⭐ {(c.rating || 4.8).toFixed(1)}
+                          {c.vehicleType} ({c.vehiclePlate}) • ⭐ {c.rating != null && Number(c.rating) > 0 ? Number(c.rating).toFixed(1) : "New"}
                         </Text>
                         <Text style={{ fontSize: 11, color: "#4338CA", fontWeight: "600", marginTop: 3 }}>
                           📍 {c.city || "Nearby"}
@@ -846,7 +852,7 @@ export default function BookingScreen() {
                       style={[styles.dayChip, active && styles.dayChipActive]}
                       onPress={() => setRecurringDay(d.value)}
                     >
-                      <Text style={[styles.dayChipText, active && styles.dayChipTextActive]}>
+                      <Text style={[styles.dayChipText, active && styles.dayChipTextActive]} numberOfLines={1}>
                         {d.short}
                       </Text>
                     </TouchableOpacity>
@@ -1044,7 +1050,7 @@ export default function BookingScreen() {
           ) : (
             <CreditCard size={20} color="#FFFFFF" style={{ marginRight: 10 }} />
           )}
-          <Text style={styles.confirmBtnText}>
+          <Text style={styles.confirmBtnText} numberOfLines={1}>
             {isSubmitting 
               ? "Processing..." 
               : isRecurring
@@ -1134,7 +1140,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 115,
+    paddingBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -1292,10 +1298,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -1306,6 +1308,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#9333EA",
     height: 54,
     borderRadius: 16,
+    paddingHorizontal: 16,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -1317,8 +1320,9 @@ const styles = StyleSheet.create({
   },
   confirmBtnText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "800",
+    flexShrink: 1,
   },
   deliveryOptionsRow: {
     flexDirection: "row",
@@ -1559,6 +1563,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: "#111827",
+    flexShrink: 1,
   },
   onlineDot: {
     width: 7,

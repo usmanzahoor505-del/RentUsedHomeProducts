@@ -11,7 +11,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, Calendar, User, Star, Package, AlertCircle, Truck, ChevronRight, XCircle } from "lucide-react-native";
+import {
+  ArrowLeft,
+  Calendar,
+  User,
+  Star,
+  Package,
+  AlertCircle,
+  Truck,
+  ChevronRight,
+  XCircle,
+} from "lucide-react-native";
 
 import axios from "axios";
 import { API_URL, IMAGE_BASE_URL } from "../utils/api";
@@ -31,13 +41,18 @@ export default function RentalDetailScreen() {
     try {
       const res = await axios.get(`${API_URL}/rental/${id}`);
       const item = res.data;
-      
+
       const start = item.startDate ? new Date(item.startDate) : new Date();
       const end = item.endDate ? new Date(item.endDate) : new Date();
-      const diffDays = Math.max(1, Math.round(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1);
+      const diffDays = Math.max(
+        1,
+        Math.round(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1
+      );
 
-      let primaryImage = item.product?.primaryImage || "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
-      if (primaryImage.startsWith('/')) {
+      let primaryImage =
+        item.product?.primaryImage ||
+        "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
+      if (primaryImage.startsWith("/")) {
         primaryImage = IMAGE_BASE_URL + primaryImage;
       }
 
@@ -55,15 +70,24 @@ export default function RentalDetailScreen() {
         productName: item.product?.title || "Product",
         status: normStatus,
         totalAmount: item.totalAmount || 0,
-        startDate: start.toLocaleDateString(),
-        endDate: end.toLocaleDateString(),
+        startDate: start.toLocaleDateString("en-PK", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+        endDate: end.toLocaleDateString("en-PK", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
         numberOfDays: diffDays,
         pricePerDay: item.product?.pricePerDay || 0,
+        ownerId: item.owner?.userId || null,
         ownerName: item.owner?.username || "Owner",
         ownerRating: Number(item.ownerRating || item.owner?.avgRating || 0).toFixed(1),
         canReturn,
-        deliveryOption: item.deliveryOption,
-        deliveryFee: item.deliveryFee,
+        deliveryOption: item.deliveryOption || "SelfPickup",
+        deliveryFee: item.deliveryFee || 0,
         hasDelivery,
         deliveryStatus: delStatus,
         isDeliveredByRider,
@@ -112,30 +136,28 @@ export default function RentalDetailScreen() {
 
   if (isLoading) {
     return (
-      <View style={[styles.errorContainer, { justifyContent: 'center', alignItems: 'center' }]}>
+      <SafeAreaView style={styles.centerContainer}>
         <ActivityIndicator size="large" color="#9333EA" />
-      </View>
+        <Text style={styles.loadingText}>Loading rental details...</Text>
+      </SafeAreaView>
     );
   }
 
   if (!rental) {
     return (
-      <View style={styles.errorContainer}>
+      <SafeAreaView style={styles.centerContainer}>
         <Text style={styles.errorText}>Rental not found</Text>
         <TouchableOpacity onPress={() => navigate(-1)} style={styles.backBtnError}>
           <Text style={styles.backBtnText}>Go Back</Text>
         </TouchableOpacity>
-      </View>
+      </SafeAreaView>
     );
   }
-
-  const handleReturnClick = () => {
-    navigate(`/return-process/${rental.id}`);
-  };
 
   const getStatusStyle = (status) => {
     switch (status) {
       case "active":
+      case "rented":
         return { bg: "#EFF6FF", text: "#1D4ED8" };
       case "pending":
         return { bg: "#FFF7ED", text: "#EA580C" };
@@ -153,99 +175,163 @@ export default function RentalDetailScreen() {
   };
 
   const statusStyle = getStatusStyle(rental.status);
+  const formattedStatus = rental.status.replace(/_/g, " ").toUpperCase();
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
+      {/* Clean Aligned Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
-          <ArrowLeft size={24} color="#111827" />
+          <ArrowLeft size={22} color="#111827" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Rental Details</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Product Card */}
         <View style={styles.card}>
-          <Image source={{ uri: rental.productImage }} style={styles.productImage} />
+          <Image
+            source={{ uri: rental.productImage }}
+            style={styles.productImage}
+            resizeMode="cover"
+          />
           <View style={styles.cardInfo}>
             <View style={styles.titleRow}>
-              <Text style={styles.productName}>{rental.productName}</Text>
+              <Text style={styles.productName} numberOfLines={2}>
+                {rental.productName}
+              </Text>
               <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
                 <Text style={[styles.statusText, { color: statusStyle.text }]}>
-                  {rental.status}
+                  {formattedStatus}
                 </Text>
               </View>
             </View>
 
             <View style={styles.amountCard}>
               <Text style={styles.amountLabel}>Total Amount Paid</Text>
-              <Text style={styles.amountValue}>Rs. {rental.totalAmount.toLocaleString()}</Text>
+              <Text style={styles.amountValue}>
+                Rs. {rental.totalAmount.toLocaleString()}
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* Duration Details */}
+        {/* Duration & Delivery Details */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Calendar size={20} color="#9333EA" style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>Rental Duration</Text>
+            <Calendar size={18} color="#9333EA" style={{ marginRight: 8 }} />
+            <Text style={styles.sectionTitle}>Rental Summary</Text>
           </View>
-          
+
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Start Date:</Text>
+            <Text style={styles.infoLabel}>Start Date</Text>
             <Text style={styles.infoValue}>{rental.startDate}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>End Date:</Text>
+            <Text style={styles.infoLabel}>End Date</Text>
             <Text style={styles.infoValue}>{rental.endDate}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Total Days:</Text>
-            <Text style={styles.daysValue}>{rental.numberOfDays} days</Text>
+            <Text style={styles.infoLabel}>Total Days</Text>
+            <Text style={styles.daysValue}>
+              {rental.numberOfDays} {rental.numberOfDays === 1 ? "day" : "days"}
+            </Text>
           </View>
-          <View style={styles.divider} />
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Price per Day:</Text>
-            <Text style={styles.infoValue}>Rs. {rental.pricePerDay.toLocaleString()}</Text>
+            <Text style={styles.infoLabel}>Delivery Option</Text>
+            <Text style={styles.infoValue}>
+              {rental.hasDelivery ? "Courier Delivery" : "Self-Pickup"}
+            </Text>
+          </View>
+          {rental.hasDelivery && (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Rider Status</Text>
+              <Text
+                style={[
+                  styles.infoValue,
+                  { color: rental.isDeliveredByRider ? "#15803D" : "#7C3AED" },
+                ]}
+              >
+                {rental.deliveryStatus || "Pending"}
+              </Text>
+            </View>
+          )}
+          <View style={styles.divider} />
+          <View style={[styles.infoRow, { marginBottom: 0 }]}>
+            <Text style={styles.infoLabel}>Price per Day</Text>
+            <Text style={styles.infoValue}>
+              Rs. {rental.pricePerDay.toLocaleString()}
+            </Text>
           </View>
         </View>
 
         {/* Owner Details */}
-        <View style={styles.section}>
+        <TouchableOpacity
+          style={styles.section}
+          activeOpacity={0.85}
+          onPress={() => rental.ownerId && navigate(`/vendor/${rental.ownerId}`)}
+        >
           <View style={styles.sectionHeader}>
-            <User size={20} color="#9333EA" style={{ marginRight: 8 }} />
+            <User size={18} color="#9333EA" style={{ marginRight: 8 }} />
             <Text style={styles.sectionTitle}>Owner Information</Text>
           </View>
-          
+
           <View style={styles.ownerBox}>
             <View style={styles.avatarCircle}>
-              <User size={30} color="#9333EA" />
+              <User size={24} color="#9333EA" />
             </View>
-            <View>
-              <Text style={styles.ownerName}>{rental.ownerName}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ownerName} numberOfLines={1}>
+                {rental.ownerName}
+              </Text>
               <View style={styles.ownerRatingRow}>
                 <Star size={14} color="#FBBF24" fill="#FBBF24" />
                 <Text style={styles.ownerRatingText}>
-                  {rental.ownerRating} <Text style={styles.ratingLabel}>Owner Rating</Text>
+                  {rental.ownerRating}{" "}
+                  <Text style={styles.ratingLabel}>Owner Rating</Text>
                 </Text>
               </View>
             </View>
+            <ChevronRight size={18} color="#9CA3AF" />
           </View>
-        </View>
+        </TouchableOpacity>
 
-        {/* Action Banners */}
+        {/* Live Courier Tracking Banner */}
+        {rental.hasDelivery && (
+          <TouchableOpacity
+            style={styles.deliveryTrackBanner}
+            onPress={() => navigate(`/delivery-tracking/${rental.id}`)}
+            activeOpacity={0.85}
+          >
+            <View style={styles.deliveryTrackIconBox}>
+              <Truck size={20} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+              <Text style={styles.deliveryTrackTitle}>Live Courier Tracking</Text>
+              <Text style={styles.deliveryTrackSubtitle}>
+                View real-time map, rider location & send delivery request
+              </Text>
+            </View>
+            <ChevronRight size={20} color="#9333EA" />
+          </TouchableOpacity>
+        )}
+
+        {/* Status Banners */}
         {rental.canReturn && (
           <View style={styles.alertBanner}>
             <View style={styles.alertHeader}>
-              <AlertCircle size={20} color="#6D28D9" style={{ marginRight: 10 }} />
+              <AlertCircle size={18} color="#6D28D9" style={{ marginRight: 8 }} />
               <Text style={styles.alertTitle}>Ready to Return?</Text>
             </View>
             <Text style={styles.alertDesc}>
               Make sure the product is in good condition and packed with all accessories before return.
             </Text>
             <View style={styles.bulletList}>
-              <Text style={styles.bulletItem}>• Contact owner for pickup</Text>
+              <Text style={styles.bulletItem}>• Contact owner for handover</Text>
               <Text style={styles.bulletItem}>• Clean the product if needed</Text>
               <Text style={styles.bulletItem}>• Pack all original accessories</Text>
             </View>
@@ -255,7 +341,7 @@ export default function RentalDetailScreen() {
         {rental.isActiveState && rental.hasDelivery && !rental.isDeliveredByRider && (
           <View style={[styles.alertBanner, { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE" }]}>
             <View style={styles.alertHeader}>
-              <Truck size={20} color="#1D4ED8" style={{ marginRight: 10 }} />
+              <Truck size={18} color="#1D4ED8" style={{ marginRight: 8 }} />
               <Text style={[styles.alertTitle, { color: "#1E40AF" }]}>
                 Delivery in Progress ({rental.deliveryStatus || "Pending"})
               </Text>
@@ -267,13 +353,15 @@ export default function RentalDetailScreen() {
         )}
 
         {rental.status === "pending" && (
-          <View style={[styles.alertBanner, { backgroundColor: "#FFFBEB", borderColor: "#FEF3C7" }]}>
+          <View style={[styles.alertBanner, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" }]}>
             <View style={styles.alertHeader}>
-              <AlertCircle size={20} color="#EA580C" style={{ marginRight: 10 }} />
-              <Text style={[styles.alertTitle, { color: "#9A3412" }]}>Pending Owner Approval</Text>
+              <AlertCircle size={18} color="#EA580C" style={{ marginRight: 8 }} />
+              <Text style={[styles.alertTitle, { color: "#9A3412" }]}>
+                Pending Owner Approval
+              </Text>
             </View>
-            <Text style={[styles.alertDesc, { color: "#C2410C" }]}>
-              The owner will review and approve your rental request. If you change your mind, you can cancel this booking at any time.
+            <Text style={[styles.alertDesc, { color: "#B45309", marginBottom: 0 }]}>
+              The owner will review and approve your rental request. You can cancel this booking anytime before approval.
             </Text>
           </View>
         )}
@@ -281,397 +369,266 @@ export default function RentalDetailScreen() {
         {rental.status === "cancelled" && (
           <View style={[styles.alertBanner, { backgroundColor: "#FEF2F2", borderColor: "#FECACA" }]}>
             <View style={styles.alertHeader}>
-              <XCircle size={20} color="#DC2626" style={{ marginRight: 10 }} />
-              <Text style={[styles.alertTitle, { color: "#991B1B" }]}>Booking Cancelled</Text>
+              <XCircle size={18} color="#DC2626" style={{ marginRight: 8 }} />
+              <Text style={[styles.alertTitle, { color: "#991B1B" }]}>
+                Booking Cancelled
+              </Text>
             </View>
-            <Text style={[styles.alertDesc, { color: "#B91C1C" }]}>
-              This booking request was cancelled. The reserved dates have been released and are now available for others.
+            <Text style={[styles.alertDesc, { color: "#B91C1C", marginBottom: 0 }]}>
+              This booking request was cancelled and the reserved dates have been released.
             </Text>
           </View>
         )}
 
         {rental.status === "awaiting_return" && (
-          <View style={[styles.alertBanner, { backgroundColor: "#FEF9C3", borderColor: "#FDE047" }]}>
+          <View style={[styles.alertBanner, { backgroundColor: "#FEFCE8", borderColor: "#FEF08A" }]}>
             <View style={styles.alertHeader}>
-              <AlertCircle size={20} color="#CA8A04" style={{ marginRight: 10 }} />
-              <Text style={[styles.alertTitle, { color: "#854D0E" }]}>Awaiting Owner Confirmation</Text>
+              <AlertCircle size={18} color="#CA8A04" style={{ marginRight: 8 }} />
+              <Text style={[styles.alertTitle, { color: "#854D0E" }]}>
+                Awaiting Owner Confirmation
+              </Text>
             </View>
-            <Text style={[styles.alertDesc, { color: "#713F12" }]}>
-              You have submitted a return request for this item. The owner will review the item condition and confirm the return.
+            <Text style={[styles.alertDesc, { color: "#713F12", marginBottom: 0 }]}>
+              Your return request has been submitted. The owner will inspect and confirm the return.
             </Text>
           </View>
         )}
 
         {rental.status === "completed" && (
           <View style={styles.completedBanner}>
-            <Package size={40} color="#16A34A" style={{ marginBottom: 10 }} />
+            <Package size={36} color="#16A34A" style={{ marginBottom: 8 }} />
             <Text style={styles.completedTitle}>Rental Completed</Text>
             <Text style={styles.completedDesc}>
               This rental has been successfully completed and rated.
             </Text>
           </View>
         )}
-
-        {rental.hasDelivery && (
-          <TouchableOpacity
-            style={styles.deliveryTrackBanner}
-            onPress={() => navigate(`/delivery-tracking/${rental.id}`)}
-            activeOpacity={0.85}
-          >
-            <View style={styles.deliveryTrackIconBox}>
-              <Truck size={22} color="#FFFFFF" />
-            </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.deliveryTrackTitle}>Live Courier Tracking</Text>
-              <Text style={styles.deliveryTrackSubtitle}>
-                View real-time map, rider location & send delivery request
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9333EA" />
-          </TouchableOpacity>
-        )}
-
       </ScrollView>
 
-      {/* Footer Return Button (Hidden for CourierDelivery until Rider status is Delivered!) */}
+      {/* Non-Absolute Clean Footer (Never Overlaps Content & No Nested SafeAreaView!) */}
       {rental.canReturn && (
-        <SafeAreaView style={styles.footer}>
-          <TouchableOpacity 
+        <View style={styles.footer}>
+          <TouchableOpacity
             style={styles.returnBtn}
-            onPress={handleReturnClick}
+            onPress={() => navigate(`/return-process/${rental.id}`)}
+            activeOpacity={0.85}
           >
             <Text style={styles.returnBtnText}>Return Item</Text>
           </TouchableOpacity>
-        </SafeAreaView>
+        </View>
       )}
 
-      {/* Footer Cancel Button for Pending */}
       {rental.status === "pending" && (
-        <SafeAreaView style={styles.footer}>
-          <TouchableOpacity 
+        <View style={styles.footer}>
+          <TouchableOpacity
             style={styles.cancelFooterBtn}
             onPress={handleCancelBooking}
             disabled={isCancelling}
+            activeOpacity={0.85}
           >
             {isCancelling ? (
               <ActivityIndicator color="#DC2626" />
             ) : (
               <View style={styles.cancelFooterBtnInner}>
-                <XCircle size={20} color="#DC2626" style={{ marginRight: 8 }} />
+                <XCircle size={18} color="#DC2626" style={{ marginRight: 8 }} />
                 <Text style={styles.cancelFooterBtnText}>Cancel Booking Request</Text>
               </View>
             )}
           </TouchableOpacity>
-        </SafeAreaView>
+        </View>
       )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1, backgroundColor: "#F9FAFB" },
+  centerContainer: {
     flex: 1,
     backgroundColor: "#F9FAFB",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
   },
+  loadingText: { marginTop: 10, fontSize: 14, color: "#6B7280" },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#F3F4F6",
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 10,
+    marginRight: 12,
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#111827",
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 100,
-  },
+  headerTitle: { fontSize: 18, fontWeight: "800", color: "#111827" },
+  scrollContent: { padding: 16, paddingBottom: 24 },
   card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 24,
+    borderRadius: 20,
     overflow: "hidden",
-    elevation: 4,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    elevation: 3,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
-    shadowRadius: 10,
-    marginBottom: 20,
+    shadowRadius: 6,
+    marginBottom: 14,
   },
-  productImage: {
-    width: "100%",
-    height: 240,
-  },
-  cardInfo: {
-    padding: 20,
-  },
+  productImage: { width: "100%", height: 210, backgroundColor: "#E5E7EB" },
+  cardInfo: { padding: 16 },
   titleRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
     gap: 10,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   productName: {
     flex: 1,
-    fontSize: 19,
-    fontWeight: "bold",
+    fontSize: 18,
+    fontWeight: "800",
     color: "#111827",
-    lineHeight: 25,
+    lineHeight: 24,
   },
   statusBadge: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingVertical: 5,
+    borderRadius: 10,
+    alignSelf: "flex-start",
   },
-  statusText: {
-    fontSize: 10,
-    fontWeight: "bold",
-    textTransform: "capitalize",
-  },
+  statusText: { fontSize: 10, fontWeight: "800" },
   amountCard: {
     backgroundColor: "#F5F3FF",
-    padding: 16,
-    borderRadius: 16,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#EDE9FE",
   },
-  amountLabel: {
-    fontSize: 12,
-    color: "#6B7280",
-    marginBottom: 4,
-  },
-  amountValue: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#9333EA",
-  },
+  amountLabel: { fontSize: 12, color: "#6B7280", marginBottom: 2 },
+  amountValue: { fontSize: 22, fontWeight: "800", color: "#9333EA" },
   section: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 20,
-    marginBottom: 20,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
     elevation: 2,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 5,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 12,
   },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#111827",
-  },
+  sectionTitle: { fontSize: 15, fontWeight: "800", color: "#111827" },
   infoRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 10,
+    alignItems: "center",
+    marginBottom: 8,
   },
-  infoLabel: {
-    fontSize: 14,
-    color: "#6B7280",
-  },
+  infoLabel: { fontSize: 13, color: "#6B7280", marginRight: 12 },
   infoValue: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#111827",
-  },
-  daysValue: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#9333EA",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: "#F3F4F6",
-    marginVertical: 10,
-  },
-  ownerBox: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  avatarCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "#F5F3FF",
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 15,
-  },
-  ownerName: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#111827",
-    marginBottom: 4,
-  },
-  ownerRatingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  ownerRatingText: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#111827",
-    marginLeft: 5,
-  },
-  ratingLabel: {
-    fontSize: 12,
-    color: "#6B7280",
-    fontWeight: "normal",
-  },
-  alertBanner: {
-    backgroundColor: "#F5F3FF",
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: "#DDD6FE",
-    marginBottom: 20,
-  },
-  alertHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  alertTitle: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#4C1D95",
-  },
-  alertDesc: {
     fontSize: 13,
-    color: "#5B21B6",
-    lineHeight: 18,
-    marginBottom: 12,
+    fontWeight: "700",
+    color: "#111827",
+    flexShrink: 1,
+    textAlign: "right",
   },
-  bulletList: {
-    gap: 4,
-  },
-  bulletItem: {
-    fontSize: 12,
-    color: "#5B21B6",
-  },
-  completedBanner: {
-    backgroundColor: "#F0FDF4",
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: "#DCFCE7",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  completedTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#166534",
-    marginBottom: 4,
-  },
-  completedDesc: {
-    fontSize: 12,
-    color: "#15803D",
-    textAlign: "center",
-  },
-  footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "#FFFFFF",
-    padding: 20,
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
-  },
-  returnBtn: {
-    backgroundColor: "#9333EA",
-    height: 56,
-    borderRadius: 16,
+  daysValue: { fontSize: 13, fontWeight: "800", color: "#9333EA" },
+  divider: { height: 1, backgroundColor: "#F3F4F6", marginVertical: 10 },
+  ownerBox: { flexDirection: "row", alignItems: "center" },
+  avatarCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#F5F3FF",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#9333EA",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
+    marginRight: 12,
   },
-  returnBtnText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  errorText: {
-    fontSize: 16,
-    color: "#6B7280",
-    marginBottom: 20,
-  },
-  backBtnError: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: "#9333EA",
-    borderRadius: 10,
-  },
-  backBtnText: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
-  },
+  ownerName: { fontSize: 15, fontWeight: "800", color: "#111827", marginBottom: 3 },
+  ownerRatingRow: { flexDirection: "row", alignItems: "center" },
+  ownerRatingText: { fontSize: 13, fontWeight: "700", color: "#111827", marginLeft: 5 },
+  ratingLabel: { fontSize: 12, color: "#6B7280", fontWeight: "400" },
   deliveryTrackBanner: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#F3E8FF",
     borderWidth: 1.5,
     borderColor: "#D8B4FE",
-    borderRadius: 18,
-    padding: 16,
-    marginTop: 16,
-    shadowColor: "#9333EA",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 14,
   },
   deliveryTrackIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: "#9333EA",
     justifyContent: "center",
     alignItems: "center",
   },
-  deliveryTrackTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#7C3AED",
+  deliveryTrackTitle: { fontSize: 14, fontWeight: "800", color: "#6B21A8" },
+  deliveryTrackSubtitle: { fontSize: 11, color: "#7C3AED", marginTop: 2, lineHeight: 16 },
+  alertBanner: {
+    backgroundColor: "#F5F3FF",
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+    marginBottom: 14,
   },
-  deliveryTrackSubtitle: {
-    fontSize: 12,
-    color: "#6B21A8",
-    marginTop: 2,
+  alertHeader: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
+  alertTitle: { fontSize: 14, fontWeight: "800", color: "#4C1D95", flex: 1 },
+  alertDesc: { fontSize: 12, color: "#5B21B6", lineHeight: 18, marginBottom: 10 },
+  bulletList: { gap: 4 },
+  bulletItem: { fontSize: 12, color: "#5B21B6" },
+  completedBanner: {
+    backgroundColor: "#F0FDF4",
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    alignItems: "center",
+    marginBottom: 14,
   },
+  completedTitle: { fontSize: 15, fontWeight: "800", color: "#166534", marginBottom: 4 },
+  completedDesc: { fontSize: 12, color: "#15803D", textAlign: "center" },
+  footer: {
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+  },
+  returnBtn: {
+    backgroundColor: "#9333EA",
+    height: 52,
+    borderRadius: 14,
+    justifyContent: "center",
+    alignItems: "center",
+    elevation: 4,
+  },
+  returnBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
   cancelFooterBtn: {
     backgroundColor: "#FEF2F2",
-    height: 56,
-    borderRadius: 16,
+    height: 52,
+    borderRadius: 14,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1.5,
@@ -682,9 +639,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  cancelFooterBtnText: {
-    color: "#DC2626",
-    fontSize: 16,
-    fontWeight: "bold",
+  cancelFooterBtnText: { color: "#DC2626", fontSize: 15, fontWeight: "800" },
+  errorText: { fontSize: 16, color: "#6B7280", marginBottom: 16 },
+  backBtnError: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: "#9333EA",
+    borderRadius: 10,
   },
+  backBtnText: { color: "#FFFFFF", fontWeight: "700" },
 });

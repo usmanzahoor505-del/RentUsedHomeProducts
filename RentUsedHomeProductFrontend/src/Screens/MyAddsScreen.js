@@ -38,6 +38,8 @@ export default function MyAddsScreen() {
   useEffect(() => {
     if (userId) {
       fetchData();
+    } else {
+      setIsLoading(false);
     }
   }, [userId, activeTab]);
 
@@ -70,7 +72,7 @@ export default function MyAddsScreen() {
       const mappedRentals = (rentalsRes.data || []).map((item) => {
         const start = item.startDate ? new Date(item.startDate) : new Date();
         const end = item.endDate ? new Date(item.endDate) : new Date();
-        const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) || 1;
+        const diffDays = Math.max(1, Math.round(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1);
         
         return {
           id: item.rentalId,
@@ -95,7 +97,10 @@ export default function MyAddsScreen() {
       };
 
       setRequests(mappedRentals.filter((r) => (r.status || "").toLowerCase() === "pending"));
-      setActiveRentals(mappedRentals.filter((r) => (r.status || "").toLowerCase() === "active"));
+      setActiveRentals(mappedRentals.filter((r) => {
+        const s = (r.status || "").toLowerCase();
+        return s === "active" || s === "rented";
+      }));
       setReturns(mappedRentals.filter((r) => isReturn(r.status))); 
       setHistory(mappedRentals.filter((r) => {
         const s = (r.status || "").toLowerCase();
@@ -158,7 +163,7 @@ export default function MyAddsScreen() {
   };
 
   const renderListing = ({ item }) => {
-    let imageUrl = item.image || "https://via.placeholder.com/100";
+    let imageUrl = item.image || "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
     if (imageUrl.startsWith('/')) {
       imageUrl = IMAGE_BASE_URL + imageUrl;
     }
@@ -217,20 +222,22 @@ export default function MyAddsScreen() {
     <View style={styles.card}>
       <TouchableOpacity 
         style={styles.renterHeader}
-        onPress={() => navigate("/vendor/" + item.renterId)}
+        onPress={() => item.renterId && navigate("/renter/" + item.renterId)}
       >
         <View style={styles.renterAvatarBox}>
           <User size={20} color="#6B7280" />
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View>
+            <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={styles.renterLabel}>New Request From</Text>
-              <Text style={styles.renterName}>{item.renterName}</Text>
+              <Text style={styles.renterName} numberOfLines={1}>{item.renterName}</Text>
             </View>
             <View style={styles.renterRatingRow}>
               <Star size={14} color="#FBBF24" fill="#FBBF24" />
-              <Text style={styles.renterRatingText}>{item.renterAvgRating?.toFixed(1) || "New"}</Text>
+              <Text style={styles.renterRatingText}>
+                {item.renterAvgRating > 0 ? Number(item.renterAvgRating).toFixed(1) : "New"}
+              </Text>
             </View>
           </View>
         </View>
@@ -239,11 +246,11 @@ export default function MyAddsScreen() {
       <View style={styles.reqDetailsBox}>
         <View style={styles.reqDetailRow}>
           <Text style={styles.reqDetailLabel}>Product</Text>
-          <Text style={styles.reqDetailValue}>{item.productName}</Text>
+          <Text style={styles.reqDetailValue} numberOfLines={1}>{item.productName}</Text>
         </View>
         <View style={styles.reqDetailRow}>
           <Text style={styles.reqDetailLabel}>Duration</Text>
-          <Text style={styles.reqDetailValue}>{item.numberOfDays} Days</Text>
+          <Text style={styles.reqDetailValue}>{item.numberOfDays} {item.numberOfDays === 1 ? "Day" : "Days"}</Text>
         </View>
         <View style={styles.reqDivider} />
         <View style={styles.reqDetailRow}>
@@ -311,64 +318,74 @@ export default function MyAddsScreen() {
     );
   };
 
-  const renderHistory = ({ item }) => (
-    <View style={styles.card}>
-      <View style={styles.historyHeader}>
-        <View>
-          <Text style={styles.historyName}>{item.productName}</Text>
-          <Text style={styles.historyRenter}>Rented by {item.renterName}</Text>
+  const renderHistory = ({ item }) => {
+    const st = (item.status || "").toLowerCase();
+    const isActive = st === "active" || st === "rented";
+    const isCompleted = st === "completed";
+    const isRet = isReturnStatus(item.status);
+    const badgeBg = isRet ? "#FEF9C3" : isActive ? "#DBEAFE" : isCompleted ? "#DCFCE7" : "#FEE2E2";
+    const badgeColor = isRet ? "#A16207" : isActive ? "#1D4ED8" : isCompleted ? "#166534" : "#991B1B";
+
+    return (
+      <View style={styles.card}>
+        <View style={styles.historyHeader}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={styles.historyName} numberOfLines={1}>{item.productName}</Text>
+            <Text style={styles.historyRenter} numberOfLines={1}>Rented by {item.renterName}</Text>
+          </View>
+          <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
+            <Text style={[styles.statusText, { color: badgeColor }]}>
+              {(item.status || "").replace(/_/g, " ").toUpperCase()}
+            </Text>
+          </View>
         </View>
-        <View style={[
-          styles.statusBadge, 
-          { backgroundColor: isReturnStatus(item.status) ? "#FEF9C3" : item.status === "Completed" ? "#DCFCE7" : "#FEE2E2" }
-        ]}>
-          <Text style={[
-            styles.statusText, 
-            { color: isReturnStatus(item.status) ? "#A16207" : item.status === "Completed" ? "#166534" : "#991B1B" }
-          ]}>
-            {(item.status || "").toUpperCase()}
-          </Text>
+        <View style={styles.historyBox}>
+          <View style={styles.historyRow}>
+            <Text style={styles.historyLabel}>Period:</Text>
+            <Text style={styles.historyValue}>{item.startDate} - {item.endDate}</Text>
+          </View>
+          <View style={styles.historyRow}>
+            <Text style={styles.historyLabel}>Total Amount:</Text>
+            <Text style={styles.historyValueBold}>Rs. {item.totalAmount.toLocaleString()}</Text>
+          </View>
+        </View>
+        <View style={styles.historyFooter}>
+          <View style={styles.starsRow}>
+            {[1, 2, 3, 4, 5].map((s) => (
+              <Star 
+                key={s} 
+                size={14} 
+                color={s <= item.rating ? "#FBBF24" : "#E5E7EB"} 
+                fill={s <= item.rating ? "#FBBF24" : "transparent"} 
+              />
+            ))}
+          </View>
+          {isRet ? (
+            <TouchableOpacity 
+              style={{ backgroundColor: "#9333EA", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 }}
+              onPress={() => navigate("/owner-confirm-return/" + item.id)}
+            >
+              <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>Confirm Return</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={() => navigate("/rental-detail/" + item.id)}>
+              <Text style={styles.detailsBtnText}>View Details</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
-      <View style={styles.historyBox}>
-        <View style={styles.historyRow}>
-          <Text style={styles.historyLabel}>Period:</Text>
-          <Text style={styles.historyValue}>{item.startDate} - {item.endDate}</Text>
-        </View>
-        <View style={styles.historyRow}>
-          <Text style={styles.historyLabel}>Total Amount:</Text>
-          <Text style={styles.historyValueBold}>Rs. {item.totalAmount.toLocaleString()}</Text>
-        </View>
-      </View>
-      <View style={styles.historyFooter}>
-        <View style={styles.starsRow}>
-          {[1, 2, 3, 4, 5].map((s) => (
-            <Star 
-              key={s} 
-              size={14} 
-              color={s <= item.rating ? "#FBBF24" : "#E5E7EB"} 
-              fill={s <= item.rating ? "#FBBF24" : "transparent"} 
-            />
-          ))}
-        </View>
-        {isReturnStatus(item.status) ? (
-          <TouchableOpacity 
-            style={{ backgroundColor: "#9333EA", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 }}
-            onPress={() => navigate("/owner-confirm-return/" + item.id)}
-          >
-            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>Confirm Return</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity onPress={() => navigate("/rental-detail/" + item.id)}>
-            <Text style={styles.detailsBtnText}>View Details</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+    );
+  };
+
+  const renderEmptyTab = (label) => (
+    <View style={styles.emptyState}>
+      <Package size={44} color="#D1D5DB" style={{ marginBottom: 12 }} />
+      <Text style={styles.emptyText}>{label}</Text>
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -378,8 +395,12 @@ export default function MyAddsScreen() {
           <Text style={styles.headerTitle}>My Dashboard</Text>
         </View>
         
-        {/* Tabs */}
-        <View style={styles.tabsContainer}>
+        {/* Horizontally Scrollable Tabs (Fits all 5 tabs cleanly on 360dp screens!) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabsContainer}
+        >
           <TouchableOpacity 
             onPress={() => setActiveTab("listings")}
             style={[styles.tab, activeTab === "listings" && styles.tabActive]}
@@ -425,7 +446,7 @@ export default function MyAddsScreen() {
           >
             <Text style={[styles.tabText, activeTab === "history" && styles.tabTextActive]}>History</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </View>
 
       {isLoading ? (
@@ -440,6 +461,7 @@ export default function MyAddsScreen() {
               renderItem={renderListing}
               keyExtractor={(item) => item.id.toString()}
               contentContainerStyle={styles.listContent}
+              ListEmptyComponent={() => renderEmptyTab("No listings posted yet")}
             />
           )}
           {activeTab === "requests" && (
@@ -448,6 +470,7 @@ export default function MyAddsScreen() {
               renderItem={renderRequest}
               keyExtractor={(item) => item.id.toString()}
               contentContainerStyle={styles.listContent}
+              ListEmptyComponent={() => renderEmptyTab("No pending booking requests")}
             />
           )}
           {activeTab === "active_rentals" && (
@@ -456,6 +479,7 @@ export default function MyAddsScreen() {
               renderItem={renderHistory}
               keyExtractor={(item) => item.id.toString()}
               contentContainerStyle={styles.listContent}
+              ListEmptyComponent={() => renderEmptyTab("No active rentals right now")}
             />
           )}
           {activeTab === "returns" && (
@@ -464,6 +488,7 @@ export default function MyAddsScreen() {
               renderItem={renderReturnRequest}
               keyExtractor={(item) => item.id.toString()}
               contentContainerStyle={styles.listContent}
+              ListEmptyComponent={() => renderEmptyTab("No pending returns")}
             />
           )}
           {activeTab === "history" && (
@@ -472,6 +497,7 @@ export default function MyAddsScreen() {
               renderItem={renderHistory}
               keyExtractor={(item) => item.id.toString()}
               contentContainerStyle={styles.listContent}
+              ListEmptyComponent={() => renderEmptyTab("No rental history yet")}
             />
           )}
         </View>
@@ -487,15 +513,15 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: "#FFFFFF",
-    paddingTop: 20,
+    paddingTop: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
   },
   headerTop: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    marginBottom: 20,
+    paddingHorizontal: 16,
+    marginBottom: 10,
   },
   backBtn: {
     width: 40,
@@ -555,7 +581,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 16,
-    paddingBottom: 90,
+    paddingBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -620,6 +646,12 @@ const styles = StyleSheet.create({
   stat: {
     flexDirection: "row",
     alignItems: "center",
+  },
+  statDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: "#E5E7EB",
+    alignSelf: "center",
   },
   statText: {
     fontSize: 12,
@@ -706,6 +738,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#111827",
+    flex: 1,
+    textAlign: "right",
+    marginLeft: 8,
   },
   reqDivider: {
     height: 1,
@@ -786,6 +821,9 @@ const styles = StyleSheet.create({
   historyValue: {
     fontSize: 13,
     color: "#111827",
+    flex: 1,
+    textAlign: "right",
+    marginLeft: 8,
   },
   historyValueBold: {
     fontSize: 14,

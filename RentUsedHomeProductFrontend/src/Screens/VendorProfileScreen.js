@@ -13,7 +13,7 @@ import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, Star, MapPin, Calendar, Package, User } from "lucide-react-native";
 
 import axios from "axios";
-import { API_URL } from "../utils/api";
+import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 import StarRating from "../Components/StarRating";
 
 export default function VendorProfileScreen() {
@@ -47,15 +47,38 @@ export default function VendorProfileScreen() {
     }
   };
 
-  if (isLoading || !vendorProfile) {
+  if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
             <ArrowLeft size={24} color="#111827" />
           </TouchableOpacity>
+          <Text style={styles.headerTitle}>User Profile</Text>
         </View>
         <ActivityIndicator size="large" color="#9333EA" style={{ marginTop: 40 }} />
+      </SafeAreaView>
+    );
+  }
+
+  if (!vendorProfile) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
+            <ArrowLeft size={24} color="#111827" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>User Profile</Text>
+        </View>
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}>
+          <Text style={{ fontSize: 16, fontWeight: "700", color: "#374151" }}>Profile could not be loaded</Text>
+          <TouchableOpacity
+            style={{ marginTop: 14, backgroundColor: "#9333EA", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 }}
+            onPress={() => navigate(-1)}
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Go Back</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -94,12 +117,12 @@ export default function VendorProfileScreen() {
           <View style={styles.statsGrid}>
             <View style={[styles.statItem, { backgroundColor: "#F5F3FF" }]}>
               <Star size={16} color="#FBBF24" fill="#FBBF24" />
-              <Text style={styles.statValue}>{vendorProfile.avgOwnerRating?.toFixed(1) || 0}</Text>
+              <Text style={styles.statValue}>{Number(vendorProfile.avgOwnerRating || 0).toFixed(1)}</Text>
               <Text style={styles.statLabel}>As Owner</Text>
             </View>
             <View style={[styles.statItem, { backgroundColor: "#F3E8FF" }]}>
               <Star size={16} color="#9333EA" fill="#9333EA" />
-              <Text style={styles.statValue}>{vendorProfile.avgRenterRating?.toFixed(1) || 0}</Text>
+              <Text style={styles.statValue}>{Number(vendorProfile.avgRenterRating || 0).toFixed(1)}</Text>
               <Text style={styles.statLabel}>As Renter</Text>
             </View>
             <View style={[styles.statItem, { backgroundColor: "#F0FDF4" }]}>
@@ -116,19 +139,19 @@ export default function VendorProfileScreen() {
             style={[styles.tab, activeTab === "listings" && styles.activeTab]} 
             onPress={() => setActiveTab("listings")}
           >
-            <Text style={[styles.tabText, activeTab === "listings" && styles.activeTabText]}>Listings</Text>
+            <Text style={[styles.tabText, activeTab === "listings" && styles.activeTabText]} numberOfLines={1}>Listings</Text>
           </TouchableOpacity>
           <TouchableOpacity 
             style={[styles.tab, activeTab === "owner_reviews" && styles.activeTab]} 
             onPress={() => setActiveTab("owner_reviews")}
           >
-            <Text style={[styles.tabText, activeTab === "owner_reviews" && styles.activeTabText]}>Owner Reviews</Text>
+            <Text style={[styles.tabText, activeTab === "owner_reviews" && styles.activeTabText]} numberOfLines={1}>Owner</Text>
           </TouchableOpacity>
           <TouchableOpacity 
             style={[styles.tab, activeTab === "renter_reviews" && styles.activeTab]} 
             onPress={() => setActiveTab("renter_reviews")}
           >
-            <Text style={[styles.tabText, activeTab === "renter_reviews" && styles.activeTabText]}>Customer Reviews</Text>
+            <Text style={[styles.tabText, activeTab === "renter_reviews" && styles.activeTabText]} numberOfLines={1}>Customer</Text>
           </TouchableOpacity>
         </View>
 
@@ -136,29 +159,38 @@ export default function VendorProfileScreen() {
         {activeTab === "listings" && (
           <View style={styles.section}>
             {listedProducts.length > 0 ? (
-              listedProducts.map((product) => (
-                <TouchableOpacity
-                  key={product.productId}
-                  style={styles.productListCard}
-                  onPress={() => navigate("/product/" + product.productId)}
-                >
-                  <Image 
-                    source={{ uri: product.images && product.images.length > 0 ? product.images[0].imageUrl : "https://via.placeholder.com/100" }} 
-                    style={styles.listProductImage} 
-                  />
-                  <View style={styles.listProductInfo}>
-                    <Text style={styles.listProductName} numberOfLines={1}>{product.title}</Text>
-                    <View style={styles.listRatingRow}>
-                      <StarRating
-                        rating={product.avgRating || 0}
-                        size={12}
-                        showValue={true}
-                      />
+              listedProducts.map((product) => {
+                const rawImg = product.images && product.images.length > 0 ? product.images[0].imageUrl : null;
+                const imgUri = rawImg
+                  ? (rawImg.startsWith("/") ? IMAGE_BASE_URL + rawImg : rawImg)
+                  : "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
+                return (
+                  <TouchableOpacity
+                    key={product.productId}
+                    style={styles.productListCard}
+                    onPress={() => navigate("/product/" + product.productId)}
+                  >
+                    <Image 
+                      source={{ uri: imgUri }} 
+                      style={styles.listProductImage} 
+                    />
+                    <View style={styles.listProductInfo}>
+                      <Text style={styles.listProductName} numberOfLines={1}>{product.title}</Text>
+                      <View style={styles.listRatingRow}>
+                        <StarRating
+                          rating={product.avgRating || 0}
+                          size={12}
+                          showValue={true}
+                        />
+                      </View>
+                      <Text style={styles.listProductPrice}>
+                        Rs. {(product.pricePerDay || 0).toLocaleString()}
+                        <Text style={styles.listPriceUnit}> / day</Text>
+                      </Text>
                     </View>
-                    <Text style={styles.listProductPrice}>Rs. {product.pricePerDay}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))
+                  </TouchableOpacity>
+                );
+              })
             ) : (
               <Text style={styles.emptyText}>No products listed.</Text>
             )}
@@ -171,10 +203,10 @@ export default function VendorProfileScreen() {
               vendorProfile.reviewsAsOwner.map((review) => (
                 <View key={review.rentalId} style={styles.reviewItem}>
                   <View style={styles.reviewHeader}>
-                    <Text style={styles.reviewerName}>{review.renterName}</Text>
+                    <Text style={styles.reviewerName} numberOfLines={1}>{review.renterName}</Text>
                     <View style={styles.reviewRating}>
                       <StarRating
-                        rating={review.productRating || 5}
+                        rating={review.productRating || 0}
                         size={13}
                         showValue={true}
                       />
@@ -195,10 +227,10 @@ export default function VendorProfileScreen() {
               vendorProfile.reviewsAsRenter.map((review) => (
                 <View key={review.rentalId} style={styles.reviewItem}>
                   <View style={styles.reviewHeader}>
-                    <Text style={styles.reviewerName}>{review.ownerName} (Owner)</Text>
+                    <Text style={styles.reviewerName} numberOfLines={1}>{review.ownerName} (Owner)</Text>
                     <View style={styles.reviewRating}>
                       <StarRating
-                        rating={review.renterRating || 5}
+                        rating={review.renterRating || 0}
                         size={13}
                         showValue={true}
                       />
@@ -225,9 +257,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -373,7 +404,9 @@ const styles = StyleSheet.create({
   tab: {
     flex: 1,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: "center",
+    justifyContent: "center",
     borderRadius: 12,
   },
   activeTab: {
@@ -383,6 +416,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "#6B7280",
+    textAlign: "center",
   },
   activeTabText: {
     color: "#9333EA",
@@ -402,10 +436,12 @@ const styles = StyleSheet.create({
   reviewHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
+    alignItems: "center",
     marginBottom: 8,
   },
   reviewerName: {
+    flex: 1,
+    marginRight: 8,
     fontSize: 14,
     fontWeight: "bold",
     color: "#111827",
@@ -450,6 +486,7 @@ const styles = StyleSheet.create({
     width: 70,
     height: 70,
     borderRadius: 12,
+    backgroundColor: "#E5E7EB",
   },
   listProductInfo: {
     marginLeft: 12,

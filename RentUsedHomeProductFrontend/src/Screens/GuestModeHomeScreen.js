@@ -47,14 +47,14 @@ export default function GuestModeHomeScreen() {
         <Text style={styles.productPrice}>Rs. {item.price.toLocaleString()}/day</Text>
         <View style={styles.locationRow}>
           <MapPin size={12} color="#9CA3AF" />
-          <Text style={styles.locationText}>{item.location}</Text>
+          <Text style={styles.locationText} numberOfLines={1}>{item.location}</Text>
         </View>
       </View>
     </TouchableOpacity>
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -62,14 +62,14 @@ export default function GuestModeHomeScreen() {
             <View style={styles.eyeIconBox}>
               <Eye size={20} color="#6B7280" />
             </View>
-            <View>
+            <View style={{ flex: 1 }}>
               <View style={styles.guestBadgeRow}>
-                <Text style={styles.guestTitle}>Guest Mode</Text>
+                <Text style={styles.guestTitle} numberOfLines={1}>Guest Mode</Text>
                 <View style={styles.limitedBadge}>
                   <Text style={styles.limitedText}>LIMITED</Text>
                 </View>
               </View>
-              <Text style={styles.guestSub}>Browsing only</Text>
+              <Text style={styles.guestSub} numberOfLines={1}>Browsing only</Text>
             </View>
           </View>
           <TouchableOpacity 
@@ -93,7 +93,7 @@ export default function GuestModeHomeScreen() {
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Banner */}
         <LinearGradient
           colors={["#F5F3FF", "#EEF2FF"]}
@@ -127,15 +127,15 @@ export default function GuestModeHomeScreen() {
         />
       </ScrollView>
 
-      {/* Footer CTA */}
-      <SafeAreaView style={styles.footer}>
+      {/* Non-absolute Flex Footer CTA */}
+      <View style={styles.footer}>
         <TouchableOpacity 
           style={styles.footerBtn}
           onPress={() => navigate("/login")}
         >
-          <Text style={styles.footerBtnText}>Sign In to Book & List Products</Text>
+          <Text style={styles.footerBtnText} numberOfLines={1}>Sign In to Book & List Products</Text>
         </TouchableOpacity>
-      </SafeAreaView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -147,9 +147,9 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: "#FFFFFF",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
   },
@@ -157,9 +157,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 14,
+    gap: 8,
   },
   guestInfo: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
   },
@@ -233,7 +235,7 @@ const styles = StyleSheet.create({
     color: "#9CA3AF",
   },
   scrollContent: {
-    paddingBottom: 120,
+    paddingBottom: 24,
   },
   banner: {
     margin: 20,
@@ -349,28 +351,27 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#6B7280",
     marginLeft: 4,
+    flex: 1,
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   footerBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
+    paddingHorizontal: 16,
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#9333EA",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 6,
   },
   footerBtnText: {
     color: "#FFFFFF",

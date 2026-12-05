@@ -47,10 +47,25 @@ export default function BookingConfirmationScreen() {
     return () => clearTimeout(timer);
   }, [id, navigate]);
 
-  if (isLoading || !booking) {
+  if (isLoading) {
     return (
       <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
         <ActivityIndicator size="large" color="#22C55E" />
+      </SafeAreaView>
+    );
+  }
+
+  if (!booking) {
+    return (
+      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+        <XCircle size={44} color="#DC2626" />
+        <Text style={{ fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 12 }}>Booking Not Found</Text>
+        <TouchableOpacity
+          style={{ marginTop: 16, backgroundColor: "#9333EA", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12 }}
+          onPress={() => navigate("/home")}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Back to Home</Text>
+        </TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -148,23 +163,31 @@ export default function BookingConfirmationScreen() {
                 <User size={18} color="#9333EA" style={{ marginRight: 8 }} />
                 <Text style={styles.sectionLabel}>Owner Information</Text>
               </View>
-              <Text style={styles.ownerName}>{booking.owner?.username}</Text>
+              <Text style={styles.ownerName}>{booking.owner?.username || "Product Owner"}</Text>
               <View style={styles.ownerSubRow}>
                 <MapPin size={12} color="#6B7280" style={{ marginRight: 4 }} />
-                <Text style={styles.ownerLocation}>Location details...</Text>
+                <Text style={styles.ownerLocation} numberOfLines={1}>
+                  {booking.owner?.city || booking.product?.location || "Pakistan"}
+                </Text>
               </View>
               <Text style={styles.ownerRating}>
-                Rating: {booking.ownerRating || 0} ⭐ 
+                Rating: {Number(booking.ownerRating || booking.owner?.avgRating || 0) > 0
+                  ? `${Number(booking.ownerRating || booking.owner?.avgRating).toFixed(1)} ⭐`
+                  : "New Owner"}
               </Text>
             </View>
 
-            {/* Status Status */}
+            {/* Status */}
             <View style={styles.statusBox}>
               <View style={styles.statusDot} />
               <View style={styles.statusTextContainer}>
-                <Text style={styles.statusLabel}>Status: Pending Request</Text>
+                <Text style={styles.statusLabel}>
+                  Status: {(booking.status || "Pending").replace(/_/g, " ")}
+                </Text>
                 <Text style={styles.statusDesc}>
-                  The owner will review your request and respond soon
+                  {(booking.status || "").toLowerCase() === "active"
+                    ? "Your booking is confirmed and active!"
+                    : "The owner will review your request and respond soon"}
                 </Text>
               </View>
             </View>

@@ -22,14 +22,12 @@ import {
   Clock,
   ShieldCheck,
   Package,
-  KeyRound,
-  ExternalLink,
   Send,
   Check,
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
-import api from "../utils/api";
+import api, { IMAGE_BASE_URL } from "../utils/api";
 import { fetchUserCurrentLocation } from "../utils/locationUtils";
 
 const { width } = Dimensions.get("window");
@@ -201,7 +199,7 @@ export default function DeliveryTrackingScreen() {
             iconSize: [36, 36],
             iconAnchor: [18, 18]
           });
-          L.marker([${courierLat}, ${courierLng}], { icon: courierIcon }).addTo(map).bindPopup("<b>${deliveryData.courier?.username || 'Courier Rider'}</b><br>Live GPS Active");
+          L.marker([${courierLat}, ${courierLng}], { icon: courierIcon }).addTo(map).bindPopup("<b>${(deliveryData.courier?.username || 'Courier Rider').replace(/"/g, '&quot;')}</b><br>Live GPS Active");
           `
               : ""
           }
@@ -224,7 +222,7 @@ export default function DeliveryTrackingScreen() {
           <ArrowLeft size={22} color="#1F2937" />
         </TouchableOpacity>
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>Live Delivery Tracking</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>Live Delivery Tracking</Text>
           <Text style={styles.headerSubtitle}>Order #{id}</Text>
         </View>
         <View style={styles.statusPill}>
@@ -253,10 +251,10 @@ export default function DeliveryTrackingScreen() {
               </View>
               <View style={styles.courierMeta}>
                 <View style={styles.courierNameRow}>
-                  <Text style={styles.courierName}>{deliveryData.courier.username}</Text>
+                  <Text style={styles.courierName} numberOfLines={1}>{deliveryData.courier.username}</Text>
                   <View style={styles.verifiedBadge}>
                     <ShieldCheck size={12} color="#15803D" />
-                    <Text style={styles.verifiedText}>Verified Partner</Text>
+                    <Text style={styles.verifiedText}>Verified</Text>
                   </View>
                 </View>
                 <Text style={styles.courierVehicle}>
@@ -315,7 +313,7 @@ export default function DeliveryTrackingScreen() {
                       borderColor: "#E5E7EB",
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: "#111827" }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: "#111827", flex: 1, marginRight: 8 }} numberOfLines={1}>
                       {req.courierName} ({req.vehicleType})
                     </Text>
                     <Text
@@ -362,9 +360,9 @@ export default function DeliveryTrackingScreen() {
                         <Text style={{ fontSize: 12, fontWeight: "700", color: "#111827" }}>
                           {c.username} • {c.vehicleType}
                         </Text>
-                        <Text style={{ fontSize: 11, color: "#4338CA", fontWeight: "600", marginTop: 2 }}>
+                        <Text style={{ fontSize: 11, color: "#4338CA", fontWeight: "600", marginTop: 2 }} numberOfLines={1}>
                           📍 {c.city || "Nearby"}
-                          {distVal !== null && distVal !== undefined ? ` • ${distVal} km from you (GPS)` : ""}
+                          {distVal !== null && distVal !== undefined ? ` • ${Number(distVal).toFixed(1)} km from you (GPS)` : ""}
                         </Text>
                       </View>
                       <TouchableOpacity
@@ -414,14 +412,17 @@ export default function DeliveryTrackingScreen() {
               Timestamped photos taken by courier at pickup to verify initial item condition:
             </Text>
             <View style={styles.photosGrid}>
-              {conditionPhotos.map((url, idx) => (
-                <View key={idx} style={styles.inspectionPhotoWrap}>
-                  <Image source={{ uri: url }} style={styles.inspectionPhoto} />
-                  <View style={styles.photoIndexBadge}>
-                    <Text style={styles.photoIndexText}>Photo {idx + 1}</Text>
+              {conditionPhotos.map((url, idx) => {
+                const resolvedPhoto = url && url.startsWith("/") ? IMAGE_BASE_URL + url : url;
+                return (
+                  <View key={idx} style={styles.inspectionPhotoWrap}>
+                    <Image source={{ uri: resolvedPhoto }} style={styles.inspectionPhoto} />
+                    <View style={styles.photoIndexBadge}>
+                      <Text style={styles.photoIndexText}>Photo {idx + 1}</Text>
+                    </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
           </View>
         )}
@@ -500,6 +501,7 @@ const styles = StyleSheet.create({
   headerTitleWrap: {
     flex: 1,
     marginLeft: 12,
+    marginRight: 8,
   },
   headerTitle: {
     fontSize: 16,
@@ -560,16 +562,19 @@ const styles = StyleSheet.create({
   courierMeta: {
     flex: 1,
     marginLeft: 12,
+    marginRight: 8,
   },
   courierNameRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    flexWrap: "wrap",
+    gap: 6,
   },
   courierName: {
     fontSize: 15,
     fontWeight: "700",
     color: "#111827",
+    flexShrink: 1,
   },
   verifiedBadge: {
     flexDirection: "row",
@@ -608,66 +613,25 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   etaText: {
+    flex: 1,
     fontSize: 12,
     fontWeight: "600",
     color: "#6B21A8",
+    lineHeight: 17,
   },
   waitingCourierCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 16,
-    padding: 18,
+    padding: 16,
     marginTop: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+    flexDirection: "column",
     borderWidth: 1,
     borderColor: "#E5E7EB",
   },
   waitingCourierText: {
     fontSize: 13,
     color: "#6B7280",
-    fontWeight: "500",
-  },
-  otpCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    padding: 16,
-    marginTop: 14,
-    borderWidth: 1.5,
-    borderColor: "#E9D5FF",
-    alignItems: "center",
-  },
-  otpHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  otpCardTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#9333EA",
-  },
-  otpCodeBox: {
-    backgroundColor: "#F3E8FF",
-    borderWidth: 1.5,
-    borderColor: "#C084FC",
-    borderRadius: 14,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    marginTop: 10,
-  },
-  otpCodeText: {
-    fontSize: 28,
-    fontWeight: "800",
-    letterSpacing: 10,
-    color: "#7C3AED",
-  },
-  otpInstruction: {
-    fontSize: 12,
-    color: "#6B7280",
-    textAlign: "center",
-    marginTop: 10,
-    lineHeight: 16,
+    fontWeight: "600",
   },
   photosSection: {
     backgroundColor: "#FFFFFF",

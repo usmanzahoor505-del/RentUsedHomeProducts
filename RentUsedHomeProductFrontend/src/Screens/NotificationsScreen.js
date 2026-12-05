@@ -79,6 +79,11 @@ export default function NotificationsScreen() {
       return;
     }
 
+    if (item.type === "Delivery") {
+      navigate("/my-rentals");
+      return;
+    }
+
     // Navigate to product if available
     if (item.product && item.product.productId) {
       navigate(`/product/${item.product.productId}`);
@@ -136,7 +141,7 @@ export default function NotificationsScreen() {
             <Text style={styles.dateText}>{formatDate(item.createdAt)}</Text>
             {item.product && (
               <Text style={styles.productTag}>
-                ● {item.product.title} (Rs. {item.product.pricePerDay}/day)
+                ● {item.product.title} (Rs. {item.product.pricePerDay?.toLocaleString()}/day)
               </Text>
             )}
           </View>
@@ -155,7 +160,11 @@ export default function NotificationsScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigate(-1)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
           <ArrowLeft size={22} color="#111827" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Notifications</Text>
@@ -183,9 +192,11 @@ export default function NotificationsScreen() {
           </Text>
           <TouchableOpacity
             style={styles.exploreBtn}
-            onPress={() => navigate("/home")}
+            onPress={() => navigate(userRole === "Courier" ? "/courier-home" : "/home")}
           >
-            <Text style={styles.exploreBtnText}>Browse Products</Text>
+            <Text style={styles.exploreBtnText}>
+              {userRole === "Courier" ? "Back to Delivery Radar" : "Browse Products"}
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -268,7 +279,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     marginBottom: 12,
     padding: 14,
-    alignItems: "center",
+    alignItems: "flex-start",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -299,6 +310,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   title: {
+    flex: 1,
     fontSize: 14,
     color: "#374151",
   },
@@ -334,7 +346,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#9333EA",
     fontWeight: "600",
-    marginLeft: 4,
   },
   productThumb: {
     width: 50,

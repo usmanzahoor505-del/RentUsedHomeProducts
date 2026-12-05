@@ -148,7 +148,7 @@ export default function RecurringBookingsScreen() {
   };
 
   const resolveImage = (raw) => {
-    if (!raw) return "https://via.placeholder.com/200x200?text=Item";
+    if (!raw) return "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
     return raw.startsWith("/") ? IMAGE_BASE_URL + raw : raw;
   };
 
@@ -239,7 +239,7 @@ export default function RecurringBookingsScreen() {
               {item.bundleItems.map((bi) => (
                 <View key={bi.itemId || bi.productId} style={styles.bundleItemChip}>
                   <Text style={styles.bundleItemChipText} numberOfLines={1}>
-                    • {bi.title} (Rs. {bi.pricePerDay}/day)
+                    • {bi.title} (Rs. {(bi.pricePerDay || 0).toLocaleString()}/day)
                   </Text>
                 </View>
               ))}
@@ -261,7 +261,7 @@ export default function RecurringBookingsScreen() {
                 ) : (
                   <>
                     <Play size={13} color="#FFFFFF" style={{ marginRight: 5 }} />
-                    <Text style={styles.triggerBtnText}>Book Next {item.dayName}</Text>
+                    <Text style={styles.triggerBtnText} numberOfLines={1}>Book Next {item.dayName}</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -319,9 +319,9 @@ export default function RecurringBookingsScreen() {
                 ]}
                 onPress={() => navigate(`/rental-detail/${occ.rentalId}`)}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, marginRight: 8 }}>
                   <View style={styles.occTopRow}>
-                    <Calendar size={12} color="#6B7280" style={{ marginRight: 4 }} />
+                    <Calendar size={12} color="#6B7280" />
                     <Text style={styles.occDates}>
                       {occ.startDate === occ.endDate
                         ? occ.startDate
@@ -372,7 +372,11 @@ export default function RecurringBookingsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigate(-1)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
           <ArrowLeft size={22} color="#111827" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Recurring Schedules</Text>
@@ -465,7 +469,7 @@ const styles = StyleSheet.create({
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   statusText: { fontSize: 11, fontWeight: "700" },
   freqRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-  freqText: { fontSize: 13, fontWeight: "700", color: "#7C3AED" },
+  freqText: { flex: 1, fontSize: 13, fontWeight: "700", color: "#7C3AED" },
   metaText: { fontSize: 12, color: "#6B7280", marginTop: 3 },
   fallbackBadge: {
     flexDirection: "row",
@@ -476,8 +480,9 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 8,
     marginTop: 6,
+    maxWidth: "100%",
   },
-  fallbackBadgeText: { fontSize: 11, fontWeight: "600", color: "#6D28D9" },
+  fallbackBadgeText: { fontSize: 11, fontWeight: "600", color: "#6D28D9", flexShrink: 1 },
   bundlePill: {
     flexDirection: "row",
     alignItems: "center",
@@ -515,9 +520,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#9333EA",
     paddingVertical: 9,
+    paddingHorizontal: 10,
     borderRadius: 10,
   },
-  triggerBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  triggerBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flexShrink: 1 },
   skipIconBtn: {
     backgroundColor: "#F5F3FF",
     borderWidth: 1,

@@ -59,27 +59,29 @@ export default function SplashScreen() {
       end={{ x: 1, y: 1 }}
     >
       <SafeAreaView style={styles.safeArea}>
-        <Animated.View 
-          style={[
-            styles.content,
-            { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }
-          ]}
-        >
-          {/* Logo Card */}
-          <View style={styles.logoCard}>
-            <Package size={80} color="#9333EA" strokeWidth={2} />
-          </View>
-          
-          <Text style={styles.appTitle}>Easy Rent</Text>
-          <Text style={styles.appSubtitle}>Rent anything, anytime</Text>
-          
-          {/* Animated Dots */}
-          <View style={styles.dotsContainer}>
-            <Dot delay={0} />
-            <Dot delay={200} />
-            <Dot delay={400} />
-          </View>
-        </Animated.View>
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", width: "100%" }}>
+          <Animated.View 
+            style={[
+              styles.content,
+              { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }
+            ]}
+          >
+            {/* Logo Card */}
+            <View style={styles.logoCard}>
+              <Package size={80} color="#9333EA" strokeWidth={2} />
+            </View>
+            
+            <Text style={styles.appTitle}>Easy Rent</Text>
+            <Text style={styles.appSubtitle}>Rent anything, anytime</Text>
+            
+            {/* Animated Dots */}
+            <View style={styles.dotsContainer}>
+              <Dot delay={0} />
+              <Dot delay={200} />
+              <Dot delay={400} />
+            </View>
+          </Animated.View>
+        </View>
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>Version 1.0.0</Text>
@@ -93,21 +95,29 @@ function Dot({ delay }) {
   const anim = useRef(new Animated.Value(0.3)).current;
 
   useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(anim, {
-          toValue: 1,
-          duration: 400,
-          delay: delay,
-          useNativeDriver: true,
-        }),
-        Animated.timing(anim, {
-          toValue: 0.3,
-          duration: 400,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
+    let loopAnim;
+    const startTimer = setTimeout(() => {
+      loopAnim = Animated.loop(
+        Animated.sequence([
+          Animated.timing(anim, {
+            toValue: 1,
+            duration: 400,
+            useNativeDriver: true,
+          }),
+          Animated.timing(anim, {
+            toValue: 0.3,
+            duration: 400,
+            useNativeDriver: true,
+          }),
+        ])
+      );
+      loopAnim.start();
+    }, delay);
+
+    return () => {
+      clearTimeout(startTimer);
+      if (loopAnim) loopAnim.stop();
+    };
   }, [anim, delay]);
 
   return (
@@ -121,8 +131,9 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    justifyContent: "center",
+    justifyContent: "space-between",
     alignItems: "center",
+    paddingHorizontal: 24,
   },
   content: {
     alignItems: "center",
@@ -139,20 +150,22 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   appTitle: {
-    fontSize: 42,
+    fontSize: 40,
     fontWeight: "bold",
     color: "#FFFFFF",
     letterSpacing: -0.5,
+    textAlign: "center",
   },
   appSubtitle: {
     fontSize: 18,
     color: "#E0E7FF",
     marginTop: 8,
     fontWeight: "500",
+    textAlign: "center",
   },
   dotsContainer: {
     flexDirection: "row",
-    marginTop: 60,
+    marginTop: 48,
     gap: 8,
   },
   dot: {
@@ -162,8 +175,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   footer: {
-    position: "absolute",
-    bottom: 40,
+    paddingVertical: 20,
   },
   footerText: {
     color: "#E0E7FF",

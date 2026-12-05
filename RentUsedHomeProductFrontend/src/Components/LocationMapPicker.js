@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -68,6 +68,8 @@ export default function LocationMapPicker({
   const [isLocating, setIsLocating] = useState(false);
   const [locateStatus, setLocateStatus] = useState("");
 
+  const initialMapCoordsRef = useRef({ lat: defaultLat, lng: defaultLng, rad: defaultRadius });
+
   useEffect(() => {
     if (visible) {
       const coords = getCityCoords(initialLocation?.address || initialLocation?.city || "Rawalpindi");
@@ -75,6 +77,7 @@ export default function LocationMapPicker({
       const lng = initialLocation?.longitude || coords.longitude;
       const rad = initialLocation?.radiusKm || 3;
       const addr = initialLocation?.address || initialLocation?.location || `${coords.name}, Pakistan`;
+      initialMapCoordsRef.current = { lat, lng, rad };
       setSelectedLat(lat);
       setSelectedLng(lng);
       setSelectedRadius(rad);
@@ -86,7 +89,7 @@ export default function LocationMapPicker({
         triggerAutoLocation();
       }
     }
-  }, [visible, initialLocation]);
+  }, [visible]);
 
   const performGpsLocate = async (isAuto = false) => {
     setIsLocating(true);
@@ -129,9 +132,19 @@ export default function LocationMapPicker({
   const triggerAutoLocation = () => performGpsLocate(true);
   const handleLocateMe = () => performGpsLocate(false);
 
-  // Generate Leaflet HTML
-  const generateMapHtml = () => {
-    const productsJson = JSON.stringify(nearbyProducts || []);
+  // Memoized Leaflet HTML — prevents WebView from reloading on every keystroke/pin drag/radius tap!
+  const mapHtml = useMemo(() => {
+    const initLat = initialMapCoordsRef.current.lat;
+    const initLng = initialMapCoordsRef.current.lng;
+    const initRad = initialMapCoordsRef.current.rad;
+    const safeProducts = (nearbyProducts || []).map((p) => ({
+      latitude: p.latitude,
+      longitude: p.longitude,
+      title: String(p.title || "Product").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+      pricePerDay: p.pricePerDay || 0,
+      distanceKm: p.distanceKm,
+    }));
+    const productsJson = JSON.stringify(safeProducts);
     return `
 <!DOCTYPE html>
 <html>
@@ -157,9 +170,9 @@ export default function LocationMapPicker({
 <body>
   <div id="map"></div>
   <script>
-    var currentLat = ${selectedLat};
-    var currentLng = ${selectedLng};
-    var currentRadius = ${selectedRadius};
+    var currentLat = ${initLat};
+    var currentLng = ${initLng};
+    var currentRadius = ${initRad};
     var mode = "${mode}";
     var nearbyProducts = ${productsJson};
 
@@ -336,7 +349,7 @@ export default function LocationMapPicker({
 </body>
 </html>
     `;
-  };
+  }, [visible, mode]);
 
   // Reverse Geocode coordinates to human-readable address
   const fetchAddress = async (lat, lng) => {
@@ -484,17 +497,17 @@ export default function LocationMapPicker({
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={Platform.OS === "ios" ? ["top", "bottom"] : []}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
             <X size={22} color="#374151" />
           </TouchableOpacity>
           <View style={styles.headerCenter}>
-            <Text style={styles.headerTitle}>
-              {mode === "filter" ? "Filter by Nearby Radius" : "Pin Product Location & Radius"}
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {mode === "filter" ? "Filter by Nearby Radius" : "Pin Location & Radius"}
             </Text>
-            <Text style={styles.headerSub}>Tap on map or use GPS to locate your area</Text>
+            <Text style={styles.headerSub} numberOfLines={1}>Tap on map or use GPS to locate</Text>
           </View>
           <TouchableOpacity onPress={handleConfirm} style={styles.doneBtn}>
             <Check size={20} color="#FFFFFF" />
@@ -548,7 +561,7 @@ export default function LocationMapPicker({
         <View style={styles.mapContainer}>
           <WebView
             ref={webViewRef}
-            source={{ html: generateMapHtml(), baseUrl: "https://localhost" }}
+            source={{ html: mapHtml, baseUrl: "https://localhost" }}
             style={styles.webView}
             javaScriptEnabled={true}
             domStorageEnabled={true}
@@ -589,9 +602,9 @@ export default function LocationMapPicker({
         {/* Radius Selector & Address Card */}
         <View style={styles.bottomCard}>
           <View style={styles.radiusHeader}>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
               <Layers size={18} color="#9333EA" style={{ marginRight: 6 }} />
-              <Text style={styles.radiusLabel}>
+              <Text style={styles.radiusLabel} numberOfLines={1}>
                 {mode === "filter" ? "Search Radius:" : "Delivery / Availability Radius:"}
               </Text>
             </View>
@@ -606,7 +619,10 @@ export default function LocationMapPicker({
                 style={[styles.radiusChip, selectedRadius === r && styles.radiusChipActive]}
                 onPress={() => handleSelectRadius(r)}
               >
-                <Text style={[styles.radiusChipText, selectedRadius === r && styles.radiusChipTextActive]}>
+                <Text
+                  style={[styles.radiusChipText, selectedRadius === r && styles.radiusChipTextActive]}
+                  numberOfLines={1}
+                >
                   {r} km
                 </Text>
               </TouchableOpacity>
@@ -627,7 +643,7 @@ export default function LocationMapPicker({
           {/* Confirm Button */}
           <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
             <Navigation size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
-            <Text style={styles.confirmBtnText}>
+            <Text style={styles.confirmBtnText} numberOfLines={1}>
               {mode === "filter" ? `Apply Filter (Within ${selectedRadius} km)` : `Confirm Location (${selectedRadius} km)`}
             </Text>
           </TouchableOpacity>
@@ -663,14 +679,16 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "700",
     color: "#111827",
+    textAlign: "center",
   },
   headerSub: {
     fontSize: 11,
     color: "#6B7280",
     marginTop: 2,
+    textAlign: "center",
   },
   doneBtn: {
     padding: 8,
@@ -680,6 +698,7 @@ const styles = StyleSheet.create({
   searchContainer: {
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 16,
+    paddingTop: 8,
     paddingBottom: 8,
   },
   searchInputWrapper: {
@@ -743,6 +762,7 @@ const styles = StyleSheet.create({
   },
   mapContainer: {
     flex: 1,
+    minHeight: 160,
     position: "relative",
   },
   webView: {
@@ -775,6 +795,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 12,
     alignSelf: "center",
+    maxWidth: "90%",
     backgroundColor: "rgba(17, 24, 39, 0.85)",
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -789,6 +810,7 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "600",
+    textAlign: "center",
   },
   loadingContainer: {
     ...StyleSheet.absoluteFillObject,
@@ -841,7 +863,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 8,
-    marginHorizontal: 3,
+    paddingHorizontal: 2,
+    marginHorizontal: 2,
     borderRadius: 8,
     backgroundColor: "#F3F4F6",
     borderWidth: 1,
@@ -852,7 +875,7 @@ const styles = StyleSheet.create({
     borderColor: "#7C3AED",
   },
   radiusChipText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: "#4B5563",
   },
@@ -887,6 +910,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#9333EA",
     paddingVertical: 14,
+    paddingHorizontal: 14,
     borderRadius: 12,
     shadowColor: "#9333EA",
     shadowOffset: { width: 0, height: 4 },
@@ -896,7 +920,8 @@ const styles = StyleSheet.create({
   },
   confirmBtnText: {
     color: "#FFFFFF",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "700",
+    flexShrink: 1,
   },
 });

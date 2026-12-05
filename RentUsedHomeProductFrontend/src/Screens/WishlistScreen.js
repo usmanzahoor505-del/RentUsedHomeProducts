@@ -103,7 +103,7 @@ export default function WishlistScreen() {
   };
 
   const resolveImage = (rawUrl) => {
-    if (!rawUrl) return "https://via.placeholder.com/300x200?text=No+Image";
+    if (!rawUrl) return "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
     return rawUrl.startsWith("/") ? IMAGE_BASE_URL + rawUrl : rawUrl;
   };
 
@@ -141,13 +141,10 @@ export default function WishlistScreen() {
             </View>
           </View>
         </View>
-        <TouchableOpacity
-          style={styles.miniRentBtn}
-          onPress={() => navigate(`/product/${prod.productId}`)}
-        >
+        <View style={styles.miniRentBtn}>
           <ShoppingBag size={14} color="#FFFFFF" />
           <Text style={styles.miniRentText}>Rent</Text>
-        </TouchableOpacity>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -165,7 +162,7 @@ export default function WishlistScreen() {
           <View style={styles.keywordIconBox}>
             <Search size={18} color="#9333EA" />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, marginRight: 8 }}>
             <Text style={styles.keywordLabel}>Watching for any available:</Text>
             <Text style={styles.keywordTitle}>"{label}"</Text>
             <View style={styles.pillRow}>
@@ -243,7 +240,11 @@ export default function WishlistScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBackBtn} onPress={() => navigate(-1)}>
+        <TouchableOpacity
+          style={styles.headerBackBtn}
+          onPress={() => navigate(-1)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
           <ArrowLeft size={22} color="#111827" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Wishlist Alerts</Text>
@@ -310,6 +311,7 @@ export default function WishlistScreen() {
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -384,6 +386,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: "#111827",
+    paddingVertical: 0,
   },
   addBtn: {
     flexDirection: "row",
@@ -574,6 +577,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   metaText: {
+    flex: 1,
     fontSize: 11,
     color: "#6B7280",
     marginLeft: 3,

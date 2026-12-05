@@ -112,7 +112,11 @@ export default function RatingScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Trust Score Banner */}
         <LinearGradient
           colors={["#9333EA", "#7C3AED"]}
@@ -120,10 +124,10 @@ export default function RatingScreen() {
           end={{ x: 1, y: 0 }}
           style={styles.trustBanner}
         >
-          <View>
+          <View style={{ flex: 1, marginRight: 12 }}>
             <Text style={styles.trustLabel}>Your Trust Score</Text>
             <View style={styles.scoreRow}>
-              <Text style={styles.scoreText}>{trustScore}</Text>
+              <Text style={styles.scoreText}>{Number(trustScore).toFixed(1)}</Text>
               <View>
                 <View style={styles.smallStars}>
                   {[1, 2, 3, 4, 5].map((s) => (
@@ -155,9 +159,9 @@ export default function RatingScreen() {
                   source={{ uri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop" }}
                   style={styles.userAvatar}
                 />
-                <View>
-                  <Text style={styles.userName}>Ahmed Khan</Text>
-                  <Text style={styles.userRole}>Gaming Laptop Owner</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.userName} numberOfLines={1}>Ahmed Khan</Text>
+                  <Text style={styles.userRole} numberOfLines={1}>Gaming Laptop Owner</Text>
                 </View>
               </View>
 
@@ -198,9 +202,9 @@ export default function RatingScreen() {
                   source={{ uri: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop" }}
                   style={styles.userAvatar}
                 />
-                <View>
-                  <Text style={styles.userName}>Hassan Ali</Text>
-                  <Text style={styles.userRole}>Rented Gaming Laptop</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.userName} numberOfLines={1}>Hassan Ali</Text>
+                  <Text style={styles.userRole} numberOfLines={1}>Rented Gaming Laptop</Text>
                 </View>
               </View>
 
@@ -241,9 +245,9 @@ export default function RatingScreen() {
                   source={{ uri: "https://images.unsplash.com/photo-1640955014216-75201056c829?w=100&h=100&fit=crop" }}
                   style={[styles.userAvatar, { borderRadius: 12 }]}
                 />
-                <View>
-                  <Text style={styles.userName}>Gaming Laptop</Text>
-                  <Text style={styles.userRole}>By Ahmed Khan</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.userName} numberOfLines={1}>Gaming Laptop</Text>
+                  <Text style={styles.userRole} numberOfLines={1}>By Ahmed Khan</Text>
                 </View>
               </View>
 
@@ -326,7 +330,7 @@ export default function RatingScreen() {
             activeOpacity={1} 
             onPress={() => setSidebarOpen(false)}
           />
-          <View style={styles.sidebar}>
+          <SafeAreaView style={styles.sidebar}>
             <View style={styles.sidebarHeader}>
               <Text style={styles.sidebarTitle}>Rating Options</Text>
               <TouchableOpacity onPress={() => setSidebarOpen(false)}>
@@ -352,7 +356,7 @@ export default function RatingScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-          </View>
+          </SafeAreaView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -379,8 +383,11 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     justifyContent: "center",
+    alignItems: "center",
   },
   headerTitle: {
+    flex: 1,
+    textAlign: "center",
     fontSize: 18,
     fontWeight: "bold",
     color: "#111827",
@@ -388,7 +395,7 @@ const styles = StyleSheet.create({
   menuBtn: {
     width: 40,
     height: 40,
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "center",
   },
   scrollContent: {
@@ -538,6 +545,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   historyName: {
+    flex: 1,
+    marginRight: 8,
     fontSize: 14,
     fontWeight: "bold",
     color: "#111827",

@@ -43,17 +43,32 @@ export default function ReturnProcessScreen() {
     }
   };
 
-  if (isLoading || !rental) {
+  if (isLoading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
         <ActivityIndicator size="large" color="#9333EA" />
-      </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!rental) {
+    return (
+      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+        <AlertCircle size={44} color="#DC2626" />
+        <Text style={{ fontSize: 16, fontWeight: "700", color: "#111827", marginTop: 12 }}>Rental Not Found</Text>
+        <TouchableOpacity
+          style={{ marginTop: 16, backgroundColor: "#9333EA", paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12 }}
+          onPress={() => navigate(-1)}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Go Back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
     );
   }
 
   const startDate = rental.startDate ? new Date(rental.startDate) : new Date();
   const endDate = rental.endDate ? new Date(rental.endDate) : new Date();
-  const totalDays = Math.max(1, Math.ceil(Math.abs(endDate - startDate) / (1000 * 60 * 60 * 24)) || 1);
+  const totalDays = Math.max(1, Math.round(Math.abs(endDate - startDate) / (1000 * 60 * 60 * 24)) + 1);
   const pricePerDay = rental.product?.pricePerDay || (rental.totalAmount ? rental.totalAmount / totalDays : 0);
   const totalAmount = rental.totalAmount != null ? rental.totalAmount : (pricePerDay * totalDays);
 
@@ -110,7 +125,7 @@ export default function ReturnProcessScreen() {
         <Text style={styles.headerTitle}>Return Product</Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Product Card */}
         <View style={styles.card}>
           <View style={styles.sectionHeader}>
@@ -145,7 +160,7 @@ export default function ReturnProcessScreen() {
           </View>
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Total Days:</Text>
-            <Text style={styles.daysValue}>{totalDays} days</Text>
+            <Text style={styles.daysValue}>{totalDays} {totalDays === 1 ? "day" : "days"}</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.infoRow}>
@@ -168,11 +183,11 @@ export default function ReturnProcessScreen() {
             <View style={styles.avatarBox}>
               <User size={24} color="#9333EA" />
             </View>
-            <View>
-              <Text style={styles.ownerName}>{rental.owner?.username}</Text>
-              <Text style={styles.ownerRating}>⭐ {(rental.owner?.avgRating || rental.ownerRating || 5).toFixed(1)} Rating</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ownerName} numberOfLines={1}>{rental.owner?.username}</Text>
+              <Text style={styles.ownerRating}>⭐ {Number(rental.owner?.avgRating || rental.ownerRating || 0).toFixed(1)} Rating</Text>
               {rental.owner?.city && (
-                <Text style={styles.ownerCity}>📍 {rental.owner.city}</Text>
+                <Text style={styles.ownerCity} numberOfLines={1}>📍 {rental.owner.city}</Text>
               )}
             </View>
           </View>
@@ -239,9 +254,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -251,6 +265,8 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     justifyContent: "center",
+    alignItems: "center",
+    marginRight: 10,
   },
   headerTitle: {
     fontSize: 18,
@@ -258,8 +274,8 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 100,
+    padding: 16,
+    paddingBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -291,6 +307,10 @@ const styles = StyleSheet.create({
     height: 80,
     borderRadius: 16,
     marginRight: 16,
+    backgroundColor: "#E5E7EB",
+  },
+  productInfo: {
+    flex: 1,
   },
   productName: {
     fontSize: 16,
@@ -454,19 +474,16 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   confirmBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     elevation: 4,

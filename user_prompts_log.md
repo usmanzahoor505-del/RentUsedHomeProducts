@@ -1673,3 +1673,31 @@ This document records all prompts and instructions provided by the user in this 
      - Hid the **"Return Product" / "Return Item"** button (and blocked `PUT /api/rental/request-return/{id}` with HTTP `400`) for `CourierDelivery` rentals until the delivery rider taps **Mark as Delivered** (`Delivery.Status == "Delivered"`).
   6. **Verified, Built, Installed & Pushed**:
      - Verified all 6 backend scenarios (`6 PASSED, 0 FAILED`), recompiled `index.android.bundle`, built Android Debug APK (`assembleDebug`), installed onto connected phone, and pushed to `origin/main`.
+
+
+---
+
+### Prompt 81
+- **Timestamp**: 2026-12-05T20:26:49+05:00
+- **Prompt**:
+  ```text
+  rental details screen ui alignment solve this and also all broken Ui solve test all Ui aligment of all screen check one by one act as a Senior QA engineer
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Conducted Full Senior QA Screen-by-Screen UI Alignment Audit (All 31 Screens + Shared Components = 40 JS Files)**:
+     - Audited every screen across Android 360dp–412dp viewports for nested `SafeAreaView` footers, `position: "absolute"` overlapping footers, horizontal overflows/clipping, broken images (missing `IMAGE_BASE_URL` or defunct `via.placeholder.com`), raw unformatted float ratings, non-inclusive day counts, infinite loading spinners, keyboard-tap issues, and broken flex layouts.
+  3. **Fixed `RentalDetailScreen.js` & Global Layout (`MainLayout.js`, `BottomTabBar.js`)**:
+     - Replaced nested `<SafeAreaView style={styles.footer}>` + `position: "absolute"` footer in `RentalDetailScreen.js` with a clean non-absolute flex footer inside the outer `<SafeAreaView>`, fixing the blown-up bottom action bar overlapping the card content; fixed `titleRow`/`ownerBox`/`alertTitle` flex wrapping, formatted underscored statuses (`Awaiting Return`), and added Delivery Option & Rider Status rows while keeping the Delivered-only Return lock intact.
+     - Wrapped `<BottomTabBar />` inside `<SafeAreaView edges={["bottom"]}>` in `MainLayout.js` and replaced static `width / 4` with `flex: 1` in `BottomTabBar.js`.
+  4. **Fixed Critical Broken Layouts Across All 26 Other Screens & `LocationMapPicker.js`**:
+     - `DeliveryTrackingScreen.js`: Fixed `waitingCourierCard` `flexDirection: "row"` -> `"column"` (was pushing `Sent Delivery Requests` & `Nearby Delivery Services` off-screen!), prefixed `IMAGE_BASE_URL` on condition photos, `.toFixed(1)` distance, and removed dead OTP styles.
+     - `CourierHomeScreen.js`, `CourierDeliveryScreen.js`, `CourierInfoScreen.js`: Fixed crooked Accept/Decline button alignment (`marginTop: 14` moved to parent row), fixed invisible purple `MapPin` icon on purple banner (`#FFFFFF`), fixed header/status-bar/map-header overflows, fixed infinite spinner on `CourierDeliveryScreen` error, added Back button & symmetric 2-column vehicle grid to `CourierInfoScreen.js`.
+     - `MyAddsScreen.js`: Converted overflowing 5-tab bar to a horizontal `<ScrollView>`, fixed non-inclusive day count (`+ 1`), fixed Active tab rendering red badges (now blue + includes `"rented"`), wired empty-state `ListEmptyComponent` on all 5 lists, and fixed `via.placeholder.com`.
+     - `ProductDetailScreen.js`, `BookingScreen.js`, `BookingConfirmationScreen.js`, `MyRentalsScreen.js`, `GuestModeHomeScreen.js`: Converted all `position: "absolute"` / nested `SafeAreaView` footers to clean flex footers, wired multi-photo carousel arrows, fixed `statusInfo`/`metaRow`/`reviewerName` overflows, fixed `BookingConfirmationScreen` raw rating & hardcoded `"Location details..."`, prevented `MyRentalsScreen` top-left/top-right pill collisions.
+     - `HomeScreen.js`, `AddProductScreen.js`, `ProfileScreen.js`, `VendorProfileScreen.js`, `RenterProfileScreen.js`: Fixed `VendorProfileScreen` missing `IMAGE_BASE_URL` on `/uploads/...` product images & 3-tab wrapping, fixed `RenterProfileScreen` raw float rating (`.toFixed(1)`), fixed `ProfileScreen` misplaced `<SafeAreaView>` inside `<ScrollView>`, real listings count, `encodeURIComponent` avatar URL, and complete logout; fixed `HomeScreen` compact card stars, filter/city modals, and `AddProductScreen` `isSubmitting` state & location header collision.
+     - `ReturnProcessScreen.js`, `ReturnStatusScreen.js`, `OwnerConfirmReturnScreen.js`, `CustomerRateReturnScreen.js`, `ProductRatingReviewScreen.js`, `PostRentalRatingScreen.js`, `RatingScreen.js`, `PaymentScreen.js`: Converted every absolute footer to clean flex layout, fixed `ProductRatingReviewScreen` missing `IMAGE_BASE_URL`, fixed `ReturnProcessScreen` non-inclusive day count (`+ 1`) & missing `productInfo` style, fixed `PostRentalRatingScreen` condition-declined math (`<= 2`), wrapped `RatingScreen` drawer modal in `<SafeAreaView>`, and added Back header + direct rating link in `ReturnStatusScreen`.
+     - `LoginScreen.js`, `SplashScreen.js`, `SettingsScreen.js`, `WishlistScreen.js`, `NotificationsScreen.js`, `RecurringBookingsScreen.js`, `LocationMapPicker.js`: Memoized `LocationMapPicker` Leaflet HTML (`useMemo`) so typing/dragging/tapping never reloads the WebView, fixed Android Modal double SafeArea gap & 6-chip radius wrapping, fixed `LoginScreen` Android Picker duplicate chevron & dark-mode text color, fixed `SplashScreen` absolute footer & dot animation leak, fixed `NotificationsScreen` `title` flex overflow & courier empty-state route, fixed `WishlistScreen`/`RecurringBookingsScreen`/`SettingsScreen` button/text clipping and `via.placeholder.com`.
+  5. **Automated Static QA Verification, Build, Install & GitHub Sync**:
+     - Verified `0` nested `SafeAreaView` footers, `0` overlapping absolute footers, `0` `via.placeholder.com`, `0` non-inclusive day counts across all 40 frontend JS files.
+     - Compiled `index.android.bundle` (`LOG:Done writing bundle output`, 0 errors), built Android Debug APK (`assembleDebug -x lint`), installed onto connected Android phone (`HMGEAENV5HMBNNEM`), and pushed to `origin/main`.

@@ -8,6 +8,7 @@ import {
   TextInput,
   Image,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -28,6 +29,7 @@ export default function CustomerRateReturnScreen() {
   const [isFollowed, setIsFollowed] = useState(false);
   const [productReview, setProductReview] = useState("");
   const [ownerReview, setOwnerReview] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
 
@@ -66,6 +68,8 @@ export default function CustomerRateReturnScreen() {
       return;
     }
     
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       await axios.put(`${API_URL}/rental/rate-product/${id}`, {
         productRating,
@@ -77,6 +81,8 @@ export default function CustomerRateReturnScreen() {
     } catch (error) {
       console.error(error);
       Alert.alert("Error", error.response?.data?.message || "Failed to submit rating");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -129,7 +135,12 @@ export default function CustomerRateReturnScreen() {
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Ratings Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Rate Your Experience</Text>
@@ -196,10 +207,18 @@ export default function CustomerRateReturnScreen() {
         </View>
       </ScrollView>
 
-      {/* Footer */}
+      {/* Non-absolute Flex Footer */}
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit}>
-          <Text style={styles.submitBtnText}>Submit Rating</Text>
+        <TouchableOpacity
+          style={[styles.submitBtn, isSubmitting && { opacity: 0.65 }]}
+          onPress={handleSubmit}
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.submitBtnText}>Submit Rating</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -214,9 +233,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -226,6 +244,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     justifyContent: "center",
+    alignItems: "center",
     marginRight: 10,
   },
   headerTitle: {
@@ -238,8 +257,8 @@ const styles = StyleSheet.create({
     color: "#6B7280",
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 100,
+    padding: 16,
+    paddingBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -270,6 +289,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#374151",
     marginBottom: 12,
+    textAlign: "center",
   },
   starRow: {
     flexDirection: "row",
@@ -326,6 +346,7 @@ const styles = StyleSheet.create({
   },
   photoList: {
     flexDirection: "row",
+    paddingTop: 6,
   },
   photoContainer: {
     position: "relative",
@@ -378,19 +399,16 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   submitBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     elevation: 4,

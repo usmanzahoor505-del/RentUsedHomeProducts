@@ -340,7 +340,7 @@ export default function HomeScreen() {
   const renderProduct = ({ item }) => {
     let primaryImage = item.images?.find((img) => img.isPrimary)?.imageUrl ||
                          item.images?.[0]?.imageUrl ||
-                         "https://via.placeholder.com/300x200?text=No+Image";
+                         "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80";
     
     if (primaryImage && primaryImage.startsWith('/')) {
       primaryImage = IMAGE_BASE_URL + primaryImage;
@@ -368,21 +368,23 @@ export default function HomeScreen() {
           <View style={styles.ratingRow}>
             <StarRating
               rating={item.avgRating || 0}
-              size={12}
+              size={11}
               showValue={true}
-              showCount={true}
-              reviewCount={item.reviewCount || 0}
+              showCount={false}
             />
+            {(item.reviewCount || 0) > 0 && (
+              <Text style={styles.reviewCountText} numberOfLines={1}>({item.reviewCount})</Text>
+            )}
           </View>
-          <Text style={styles.productPrice}>Rs. {item.pricePerDay?.toLocaleString()}/day</Text>
+          <Text style={styles.productPrice} numberOfLines={1}>Rs. {item.pricePerDay?.toLocaleString()}/day</Text>
           <View style={styles.locationRow}>
             <MapPin size={12} color="#9CA3AF" />
-            <Text style={styles.locationText}>{item.location || item.owner?.city || "—"}</Text>
+            <Text style={styles.locationText} numberOfLines={1}>{item.location || item.owner?.city || "—"}</Text>
           </View>
           {item.distanceKm !== undefined && item.distanceKm !== null && (
             <View style={styles.distanceBadgeRow}>
               <Navigation size={11} color="#9333EA" />
-              <Text style={styles.distanceBadgeText}>{item.distanceKm} km away</Text>
+              <Text style={styles.distanceBadgeText}>{Number(item.distanceKm).toFixed(1)} km away</Text>
             </View>
           )}
         </View>
@@ -410,7 +412,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -423,8 +425,8 @@ export default function HomeScreen() {
               <MapPin size={18} color="#9333EA" />
             </View>
             <View style={styles.locationInfo}>
-              <Text style={styles.locationLabel}>Location (Tap to change)</Text>
-              <Text style={styles.locationValue}>
+              <Text style={styles.locationLabel} numberOfLines={1}>Location (Tap to change)</Text>
+              <Text style={styles.locationValue} numberOfLines={1}>
                 {(!userCity || userCity === "All") ? "All Cities" : userCity}, Pakistan
               </Text>
             </View>
@@ -463,7 +465,7 @@ export default function HomeScreen() {
             }}
           >
             <MapPin size={13} color={nearbyFilterActive ? "#FFFFFF" : "#9333EA"} style={{ marginRight: 4 }} />
-            <Text style={[styles.mapFilterBtnText, nearbyFilterActive && styles.mapFilterBtnTextActive]}>
+            <Text style={[styles.mapFilterBtnText, nearbyFilterActive && styles.mapFilterBtnTextActive]} numberOfLines={1}>
               {nearbyFilterActive ? `${searchRadiusKm} km (${searchLocationName.split(",")[0]})` : "Nearby Map"}
             </Text>
           </TouchableOpacity>
@@ -540,7 +542,7 @@ export default function HomeScreen() {
         </View>
       ) : !hasDatesSelected ? (
         /* No Dates Selected State — Products hidden until date filter is applied */
-        <View style={styles.emptyContainer}>
+        <ScrollView contentContainerStyle={styles.emptyScrollContainer} showsVerticalScrollIndicator={false}>
           <View style={styles.emptyCard}>
             <View style={styles.emptyIconCircle}>
               <CalendarIcon size={48} color="#9333EA" />
@@ -563,7 +565,7 @@ export default function HomeScreen() {
               <Text style={styles.openFilterBtnText}>Set Dates & Filters</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       ) : (
         /* Products State (only shown AFTER date filter is applied) */
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -678,7 +680,7 @@ export default function HomeScreen() {
                       ) : (
                         <>
                           <Heart size={18} color="#FFFFFF" fill="#FFFFFF" style={{ marginRight: 8 }} />
-                          <Text style={styles.openFilterBtnText}>
+                          <Text style={[styles.openFilterBtnText, { flexShrink: 1, textAlign: "center" }]} numberOfLines={2}>
                             Add "{searchQuery.trim() || categories.find((c) => c.id === selectedCategory || c.name === selectedCategory)?.name}" to Wishlist
                           </Text>
                         </>
@@ -723,7 +725,11 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={styles.modalBody}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalBody}
+            >
               {/* Rental Period */}
               <View style={styles.filterSection}>
                 <Text style={styles.modalSectionTitle}>Rental Period</Text>
@@ -747,7 +753,7 @@ export default function HomeScreen() {
                     style={styles.daysBtn}
                     onPress={() => setTempDays((d) => String(Math.max(1, parseInt(d || "1") - 1)))}
                   >
-                    <Text style={styles.daysBtnText}>{"  -  "}</Text>
+                    <Text style={styles.daysBtnText}>-</Text>
                   </TouchableOpacity>
                   <TextInput
                     style={styles.daysInput}
@@ -760,7 +766,7 @@ export default function HomeScreen() {
                     style={styles.daysBtn}
                     onPress={() => setTempDays((d) => String((parseInt(d || "1") || 0) + 1))}
                   >
-                    <Text style={styles.daysBtnText}>{"  +  "}</Text>
+                    <Text style={styles.daysBtnText}>+</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -831,14 +837,17 @@ export default function HomeScreen() {
           activeOpacity={1}
           onPress={() => setShowCityModal(false)}
         >
-          <View style={[styles.modalContent, { maxHeight: 480 }]}>
+          <View
+            style={[styles.modalContent, { height: undefined, maxHeight: "75%" }]}
+            onStartShouldSetResponder={() => true}
+          >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Location / City</Text>
               <TouchableOpacity onPress={() => setShowCityModal(false)}>
                 <X size={24} color="#374151" />
               </TouchableOpacity>
             </View>
-            <ScrollView style={{ marginVertical: 10 }}>
+            <ScrollView style={{ paddingHorizontal: 16, marginVertical: 10 }}>
               {pakistaniCities.map((city) => {
                 const isSelected =
                   (city === "All Cities" && (!userCity || userCity === "All")) ||
@@ -931,6 +940,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   locationContainer: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
   },
@@ -947,6 +957,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   locationInfo: {
+    flex: 1,
     marginLeft: 8,
   },
   locationLabel: {
@@ -1048,6 +1059,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
   },
+  emptyScrollContainer: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
   emptyCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 24,
@@ -1091,7 +1108,8 @@ const styles = StyleSheet.create({
   subDesc: {
     fontSize: 12,
     color: "#9CA3AF",
-    marginBottom: 30,
+    textAlign: "center",
+    marginBottom: 24,
   },
   openFilterLargeBtn: {
     flexDirection: "row",
@@ -1248,6 +1266,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   locationText: {
+    flex: 1,
     fontSize: 11,
     color: "#9CA3AF",
     marginLeft: 4,
@@ -1430,7 +1449,9 @@ const styles = StyleSheet.create({
   },
   modalFooter: {
     flexDirection: "row",
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 24,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
@@ -1495,12 +1516,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#F3E8FF",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E9D5FF",
     marginRight: 8,
+    maxWidth: 145,
   },
   mapFilterBtnActive: {
     backgroundColor: "#9333EA",
@@ -1510,6 +1532,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "#9333EA",
+    flexShrink: 1,
   },
   mapFilterBtnTextActive: {
     color: "#FFFFFF",
@@ -1593,30 +1616,5 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#9333EA",
     fontWeight: "600",
-  },
-  cityOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    marginBottom: 6,
-    backgroundColor: "#F9FAFB",
-  },
-  cityOptionSelected: {
-    backgroundColor: "#F3E8FF",
-    borderWidth: 1,
-    borderColor: "#E9D5FF",
-  },
-  cityOptionText: {
-    flex: 1,
-    fontSize: 14,
-    color: "#374151",
-    marginLeft: 12,
-    fontWeight: "500",
-  },
-  cityOptionTextSelected: {
-    color: "#9333EA",
-    fontWeight: "700",
   },
 });

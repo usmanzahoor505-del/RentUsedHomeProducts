@@ -39,15 +39,38 @@ export default function RenterProfileScreen() {
     }
   };
 
-  if (isLoading || !renterProfile) {
+  if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
             <ArrowLeft size={24} color="#111827" />
           </TouchableOpacity>
+          <Text style={styles.headerTitle}>Renter Profile</Text>
         </View>
         <ActivityIndicator size="large" color="#9333EA" style={{ marginTop: 40 }} />
+      </SafeAreaView>
+    );
+  }
+
+  if (!renterProfile) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
+            <ArrowLeft size={24} color="#111827" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Renter Profile</Text>
+        </View>
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}>
+          <Text style={{ fontSize: 16, fontWeight: "700", color: "#374151" }}>Renter profile not found</Text>
+          <TouchableOpacity
+            style={{ marginTop: 14, backgroundColor: "#9333EA", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 }}
+            onPress={() => navigate(-1)}
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Go Back</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -78,7 +101,7 @@ export default function RenterProfileScreen() {
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
               <Star size={18} color="#FBBF24" fill="#FBBF24" />
-              <Text style={styles.statValue}>{renterProfile.avgRenterRating || 0}</Text>
+              <Text style={styles.statValue}>{Number(renterProfile.avgRenterRating || 0).toFixed(1)}</Text>
               <Text style={styles.statLabel}>Rating</Text>
             </View>
             <View style={styles.statBox}>
@@ -120,15 +143,17 @@ export default function RenterProfileScreen() {
                     <User size={16} color="#6B7280" />
                   </View>
                   <View style={styles.ownerReviewInfo}>
-                    <Text style={styles.ownerNameText}>{review.ownerName}</Text>
+                    <Text style={styles.ownerNameText} numberOfLines={1}>{review.ownerName}</Text>
                   </View>
                   <View style={styles.reviewRatingBox}>
                     <Star size={12} color="#FBBF24" fill="#FBBF24" />
-                    <Text style={styles.reviewRatingValue}>{review.renterRating}</Text>
+                    <Text style={styles.reviewRatingValue}>{Number(review.renterRating || 0).toFixed(1)}</Text>
                   </View>
                 </View>
                 <Text style={styles.reviewComment}>"{review.renterReview || "No comment provided."}"</Text>
-                <Text style={styles.reviewDate}>{new Date(review.date).toLocaleDateString()}</Text>
+                <Text style={styles.reviewDate}>
+                  {review.date ? new Date(review.date).toLocaleDateString() : "Recent"}
+                </Text>
               </View>
             ))
           ) : (
@@ -150,12 +175,12 @@ export default function RenterProfileScreen() {
             </View>
           </View>
         </View>
-      </ScrollView>
 
-      {/* Footer Info */}
-      <View style={styles.footer}>
-        <Text style={styles.footerNote}>History is generated based on previous rental completions on this platform.</Text>
-      </View>
+        {/* Footer Info inside ScrollView */}
+        <View style={styles.footer}>
+          <Text style={styles.footerNote}>History is generated based on previous rental completions on this platform.</Text>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -168,9 +193,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -247,6 +271,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#6B7280",
     fontWeight: "500",
+    textAlign: "center",
   },
   trustBanner: {
     flexDirection: "row",
@@ -320,6 +345,7 @@ const styles = StyleSheet.create({
   },
   ownerReviewInfo: {
     flex: 1,
+    marginRight: 8,
   },
   ownerNameText: {
     fontSize: 13,

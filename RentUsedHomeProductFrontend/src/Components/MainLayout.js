@@ -1,11 +1,12 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Outlet, useLocation } from "react-router";
 import BottomTabBar from "./BottomTabBar";
 
 export default function MainLayout() {
   const location = useLocation();
-  
+
   // List of screens where bottom tab should be visible
   const showTabScreens = ["/home", "/add-product", "/my-adds", "/profile"];
   const shouldShowTab = showTabScreens.includes(location.pathname);
@@ -15,7 +16,11 @@ export default function MainLayout() {
       <View style={styles.content}>
         <Outlet />
       </View>
-      {shouldShowTab && <BottomTabBar />}
+      {shouldShowTab && (
+        <SafeAreaView edges={["bottom"]} style={styles.tabSafeArea}>
+          <BottomTabBar />
+        </SafeAreaView>
+      )}
     </View>
   );
 }
@@ -27,5 +32,8 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  tabSafeArea: {
+    backgroundColor: "#FFFFFF",
   },
 });

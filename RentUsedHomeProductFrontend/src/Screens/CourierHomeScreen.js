@@ -252,6 +252,8 @@ export default function CourierHomeScreen() {
     ]);
   };
 
+  const escJs = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/'/g, "\\'").replace(/\n/g, " ");
+
   // Leaflet HTML showing Courier location & available delivery pickup pins
   const markersJs = availableDeliveries
     .filter((d) => d.pickupLatitude && d.pickupLongitude)
@@ -264,7 +266,7 @@ export default function CourierHomeScreen() {
           iconSize: [32, 32],
           iconAnchor: [16, 16]
         })
-      }).addTo(map).bindPopup("<b>${d.product?.title || 'Package'}</b><br>Fee: Rs. ${d.deliveryFee}<br>Pickup: ${d.owner?.username || 'Owner'}");
+      }).addTo(map).bindPopup("<b>${escJs(d.product?.title || 'Package')}</b><br>Fee: Rs. ${d.deliveryFee}<br>Pickup: ${escJs(d.owner?.username || 'Owner')}");
     `
     )
     .join("\n");
@@ -329,15 +331,15 @@ export default function CourierHomeScreen() {
             <View style={styles.riderAvatar}>
               <Truck size={22} color="#FFFFFF" />
             </View>
-            <View>
+            <View style={{ flex: 1 }}>
               <View style={styles.nameRow}>
-                <Text style={styles.riderName}>{userName || "Rider"}</Text>
+                <Text style={styles.riderName} numberOfLines={1}>{userName || "Rider"}</Text>
                 <View style={styles.roleBadge}>
                   <Text style={styles.roleBadgeText}>Courier</Text>
                 </View>
               </View>
               <View style={styles.vehicleRow}>
-                <Text style={styles.vehicleText}>
+                <Text style={styles.vehicleText} numberOfLines={1}>
                   {vehicleType || "Motorcycle"} {vehiclePlate ? `• ${vehiclePlate}` : ""}
                 </Text>
               </View>
@@ -353,7 +355,6 @@ export default function CourierHomeScreen() {
                 backgroundColor: "#FAF5FF",
                 justifyContent: "center",
                 alignItems: "center",
-                marginRight: 6,
                 borderWidth: 1,
                 borderColor: "#E9D5FF",
               }}
@@ -418,7 +419,7 @@ export default function CourierHomeScreen() {
             activeOpacity={0.8}
           >
             <Truck size={14} color="#9333EA" style={{ marginRight: 4 }} />
-            <Text style={styles.riderVehicleText}>
+            <Text style={styles.riderVehicleText} numberOfLines={1}>
               {vehicleType || "Motorcycle"}{vehiclePlate ? ` • ${vehiclePlate}` : ""}
             </Text>
             <ChevronRight size={13} color="#9333EA" style={{ marginLeft: 2 }} />
@@ -449,11 +450,11 @@ export default function CourierHomeScreen() {
             </View>
 
             <View style={styles.activeBody}>
-              <Text style={styles.activeProductTitle}>
+              <Text style={styles.activeProductTitle} numberOfLines={1}>
                 {activeDelivery.product?.title || "Rental Package"}
               </Text>
               <View style={styles.activeRouteRow}>
-                <MapPin size={14} color="#9333EA" />
+                <MapPin size={14} color="#FFFFFF" />
                 <Text style={styles.activeRouteText} numberOfLines={1}>
                   To: {activeDelivery.dropoffAddress || "Renter address"}
                 </Text>
@@ -472,12 +473,14 @@ export default function CourierHomeScreen() {
           <View style={styles.mapHeader}>
             <View style={styles.mapTitleRow}>
               <MapPin size={16} color="#9333EA" />
-              <Text style={styles.mapTitle}>Nearby Delivery Radar ({userCity || "Rawalpindi"})</Text>
+              <Text style={styles.mapTitle} numberOfLines={1}>Nearby Delivery Radar ({userCity || "Rawalpindi"})</Text>
             </View>
             <TouchableOpacity style={styles.gpsSyncBtn} onPress={handleRecalibrateGps} activeOpacity={0.8}>
               <Navigation size={12} color="#10B981" style={{ marginRight: 4 }} />
               <Text style={styles.gpsSyncText}>
-                {isGpsActive ? `Live GPS (${courierLat.toFixed(2)}, ${courierLng.toFixed(2)})` : "Calibrate GPS"}
+                {isGpsActive && courierLat != null && courierLng != null
+                  ? `Live GPS (${Number(courierLat).toFixed(2)}, ${Number(courierLng).toFixed(2)})`
+                  : "Calibrate GPS"}
               </Text>
             </TouchableOpacity>
           </View>
@@ -544,7 +547,7 @@ export default function CourierHomeScreen() {
                       {item.product?.title || "Rental Item"}
                     </Text>
                     <Text style={styles.jobPickupDistance}>
-                      📍 {item.distanceToPickupKm > 0 ? `${item.distanceToPickupKm} km from you` : "Near you"}
+                      📍 {item.distanceToPickupKm > 0 ? `${Number(item.distanceToPickupKm).toFixed(1)} km from you` : "Near you"}
                       {item.rentalStartDate ? ` • 📅 ${item.rentalStartDate}` : ""}
                     </Text>
                     {item.isScheduledFuture && (
@@ -601,14 +604,15 @@ export default function CourierHomeScreen() {
                 </View>
 
                 {/* Accept & Decline Buttons */}
-                <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 14, alignItems: "stretch" }}>
                   <TouchableOpacity
                     style={{
                       backgroundColor: "#FEF2F2",
                       borderWidth: 1,
                       borderColor: "#FECACA",
-                      borderRadius: 12,
+                      borderRadius: 14,
                       paddingHorizontal: 14,
+                      paddingVertical: 13,
                       justifyContent: "center",
                       alignItems: "center",
                       flexDirection: "row",
@@ -628,7 +632,7 @@ export default function CourierHomeScreen() {
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
-                        <Text style={styles.acceptBtnText}>Accept (Rs. {item.deliveryFee})</Text>
+                        <Text style={styles.acceptBtnText} numberOfLines={1}>Accept (Rs. {item.deliveryFee})</Text>
                         <ArrowRight size={18} color="#FFFFFF" style={{ marginLeft: 6 }} />
                       </>
                     )}
@@ -664,9 +668,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   riderProfileRow: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
+    marginRight: 8,
   },
   riderAvatar: {
     width: 44,
@@ -679,12 +685,13 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
   riderName: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "700",
     color: "#111827",
+    flexShrink: 1,
   },
   roleBadge: {
     backgroundColor: "#F3E8FF",
@@ -756,11 +763,13 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
+    gap: 8,
   },
   statusToggleContainer: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    flexShrink: 0,
   },
   statusDot: {
     width: 10,
@@ -782,14 +791,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#F3E8FF",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
+    flexShrink: 1,
   },
   riderVehicleText: {
     fontSize: 12,
     fontWeight: "700",
     color: "#9333EA",
+    flexShrink: 1,
   },
   content: {
     flex: 1,
@@ -847,6 +858,7 @@ const styles = StyleSheet.create({
   activeRouteText: {
     color: "#E9D5FF",
     fontSize: 13,
+    flex: 1,
   },
   resumeBtn: {
     flexDirection: "row",
@@ -882,14 +894,17 @@ const styles = StyleSheet.create({
     borderBottomColor: "#F3F4F6",
   },
   mapTitleRow: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    marginRight: 8,
   },
   mapTitle: {
     fontSize: 13,
     fontWeight: "600",
     color: "#374151",
+    flexShrink: 1,
   },
   refreshMapBtn: {
     padding: 4,
@@ -987,6 +1002,7 @@ const styles = StyleSheet.create({
   productInfo: {
     flex: 1,
     marginLeft: 12,
+    marginRight: 8,
   },
   jobProductTitle: {
     fontSize: 15,
@@ -1077,10 +1093,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#9333EA",
     borderRadius: 14,
     paddingVertical: 13,
+    paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 14,
   },
   acceptBtnDisabled: {
     opacity: 0.6,

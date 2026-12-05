@@ -173,6 +173,7 @@ export default function AddProductScreen() {
   const [subCategories, setSubCategories] = useState([]);
   const [categoryAttributes, setCategoryAttributes] = useState([]);
   const [loadingAttributes, setLoadingAttributes] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSubModal, setShowSubModal] = useState(false);
   const [activeAttrModal, setActiveAttrModal] = useState(null);
 
@@ -340,7 +341,8 @@ export default function AddProductScreen() {
       return;
     }
 
-    setLoadingAttributes(true);
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       // Build attributes array — each attr has real DB attributeId from Category_Attributes
       const attributesPayload = Object.entries(selectedAttributes)
@@ -492,12 +494,12 @@ export default function AddProductScreen() {
       console.error("Submit Error:", msg);
       Alert.alert("❌ Error", `Failed to submit product.\n\n${msg}`);
     } finally {
-      setLoadingAttributes(false);
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -541,7 +543,7 @@ export default function AddProductScreen() {
           </Text>
         </View>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.formScroll}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.formScroll}>
 
           {/* Sub-Category Dropdown */}
           <View style={styles.card}>
@@ -550,7 +552,7 @@ export default function AddProductScreen() {
               style={styles.pickerBtn}
               onPress={() => setShowSubModal(!showSubModal)}
             >
-              <Text style={styles.pickerText}>
+              <Text style={styles.pickerText} numberOfLines={1}>
                 {selectedSubCategoryName || "Select Type (e.g. Laptop)"}
               </Text>
               <ChevronDown size={20} color="#9CA3AF" />
@@ -602,7 +604,7 @@ export default function AddProductScreen() {
                         )
                       }
                     >
-                      <Text style={styles.pickerText}>
+                      <Text style={styles.pickerText} numberOfLines={1}>
                         {selectedAttributes[attr.attributeId] ||
                           `Select ${attr.name}`}
                       </Text>
@@ -733,7 +735,7 @@ export default function AddProductScreen() {
 
             <View style={styles.inputGroup}>
               <View style={styles.conditionHeader}>
-                <Text style={styles.inputLabel}>Condition</Text>
+                <Text style={[styles.inputLabel, { marginBottom: 0 }]}>Condition</Text>
                 <Text style={styles.conditionValue}>{condition}/10</Text>
               </View>
               <Slider
@@ -756,8 +758,10 @@ export default function AddProductScreen() {
 
           {/* City / Location & Map Radius Selection */}
           <View style={styles.card}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <Text style={styles.inputLabel}>Product Location & Coverage Radius *</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <Text style={[styles.inputLabel, { flex: 1, marginRight: 8, marginBottom: 0 }]}>
+                Product Location & Radius *
+              </Text>
               <TouchableOpacity
                 style={styles.openMapBtn}
                 onPress={() => setShowMapPicker(true)}
@@ -822,7 +826,7 @@ export default function AddProductScreen() {
               style={[styles.pickerBtn, { marginTop: 12 }]}
               onPress={() => setShowCityDropdown(!showCityDropdown)}
             >
-              <Text style={styles.pickerText}>City Preset: {selectedCity}</Text>
+              <Text style={styles.pickerText} numberOfLines={1}>City Preset: {selectedCity}</Text>
               <ChevronDown size={18} color="#9CA3AF" />
             </TouchableOpacity>
 
@@ -859,7 +863,7 @@ export default function AddProductScreen() {
           {/* Toggle */}
           <View style={styles.card}>
             <View style={styles.toggleRow}>
-              <View>
+              <View style={{ flex: 1, marginRight: 12 }}>
                 <Text style={styles.toggleTitle}>Available Immediately</Text>
                 <Text style={styles.toggleDesc}>Item is ready to rent right away</Text>
               </View>
@@ -873,8 +877,16 @@ export default function AddProductScreen() {
           </View>
 
           {/* Submit */}
-          <TouchableOpacity style={styles.submitBtn} onPress={handleSubmit}>
-            <Text style={styles.submitBtnText}>Submit Listing</Text>
+          <TouchableOpacity
+            style={[styles.submitBtn, isSubmitting && { opacity: 0.65 }]}
+            onPress={handleSubmit}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitBtnText}>Submit Listing</Text>
+            )}
           </TouchableOpacity>
         </ScrollView>
       )}
@@ -917,15 +929,15 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: "#FFFFFF",
-    paddingTop: 20,
+    paddingTop: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
   },
   headerTop: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    marginBottom: 20,
+    paddingHorizontal: 16,
+    marginBottom: 14,
   },
   backBtn: {
     width: 40,
@@ -1027,6 +1039,8 @@ const styles = StyleSheet.create({
     borderColor: "#E5E7EB",
   },
   pickerText: {
+    flex: 1,
+    marginRight: 8,
     fontSize: 15,
     color: "#111827",
   },
@@ -1056,10 +1070,10 @@ const styles = StyleSheet.create({
   imageGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
+    gap: 10,
   },
   imageBox: {
-    width: (width - 112) / 3,
+    width: "31%",
     aspectRatio: 1,
     borderRadius: 12,
     overflow: "hidden",
@@ -1081,7 +1095,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   uploadBtn: {
-    width: (width - 112) / 3,
+    width: "31%",
     aspectRatio: 1,
     borderWidth: 2,
     borderStyle: "dashed",

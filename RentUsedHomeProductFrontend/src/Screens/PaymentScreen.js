@@ -70,8 +70,14 @@ export default function PaymentScreen() {
 
   const handlePayment = () => {
     if (!selectedMethod) return;
+    if (selectedMethod === "card") {
+      if (!cardNumber.trim() || !cardExpiry.trim() || !cardCVV.trim() || !cardName.trim()) {
+        Alert.alert("Card Details Required", "Please fill in all card fields before paying.");
+        return;
+      }
+    }
     Alert.alert("Payment Success", "Your booking has been confirmed!", [
-      { text: "OK", onPress: () => navigate("/ratings") }
+      { text: "OK", onPress: () => navigate("/my-rentals") }
     ]);
   };
 
@@ -85,7 +91,12 @@ export default function PaymentScreen() {
         <Text style={styles.headerTitle}>Payment</Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Booking Summary */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Booking Summary</Text>
@@ -162,6 +173,7 @@ export default function PaymentScreen() {
                 value={cardNumber}
                 onChangeText={setCardNumber}
                 keyboardType="numeric"
+                maxLength={19}
                 style={styles.textInput}
                 placeholderTextColor="#9CA3AF"
               />
@@ -173,6 +185,7 @@ export default function PaymentScreen() {
                   placeholder="MM/YY"
                   value={cardExpiry}
                   onChangeText={setCardExpiry}
+                  maxLength={5}
                   style={styles.textInput}
                   placeholderTextColor="#9CA3AF"
                 />
@@ -184,6 +197,7 @@ export default function PaymentScreen() {
                   value={cardCVV}
                   onChangeText={setCardCVV}
                   keyboardType="numeric"
+                  maxLength={4}
                   secureTextEntry
                   style={styles.textInput}
                   placeholderTextColor="#9CA3AF"
@@ -245,9 +259,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -257,6 +270,8 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     justifyContent: "center",
+    alignItems: "center",
+    marginRight: 10,
   },
   headerTitle: {
     fontSize: 18,
@@ -264,8 +279,8 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 120,
+    padding: 16,
+    paddingBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -289,11 +304,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 12,
+    gap: 8,
   },
   summaryLabel: {
     fontSize: 12,
     color: "#6B7280",
-    marginBottom: 2,
   },
   summaryValue: {
     fontSize: 16,
@@ -301,9 +316,11 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   summaryValueSmall: {
-    fontSize: 14,
-    fontWeight: "500",
+    fontSize: 13,
+    fontWeight: "600",
     color: "#111827",
+    flexShrink: 1,
+    textAlign: "right",
   },
   divider: {
     height: 1,
@@ -315,10 +332,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 8,
+    gap: 8,
   },
   priceLabel: {
     fontSize: 14,
     color: "#6B7280",
+    flexShrink: 1,
   },
   priceValue: {
     fontSize: 14,
@@ -329,6 +348,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "bold",
     color: "#111827",
+    flexShrink: 1,
   },
   totalValue: {
     fontSize: 24,
@@ -437,19 +457,16 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   payBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     elevation: 4,

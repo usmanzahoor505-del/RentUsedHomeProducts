@@ -28,13 +28,16 @@ import {
   Repeat,
 } from "lucide-react-native";
 import { useUser } from "../context/UserContext";
+import { useDateFilter } from "../context/DateFilterContext";
 import axios from "axios";
-import { API_URL } from "../utils/api";
+import { API_URL, setAuthToken } from "../utils/api";
 
 export default function ProfileScreen() {
   const navigate = useNavigate();
-  const { userId, isLoggedIn, setIsLoggedIn, setUserEmail, setToken } = useUser();
+  const { userId, isLoggedIn, logout } = useUser();
+  const { clearDates } = useDateFilter();
   const [profile, setProfile] = React.useState(null);
+  const [listingsCount, setListingsCount] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -48,8 +51,12 @@ export default function ProfileScreen() {
   const fetchProfile = async () => {
     try {
       setIsLoading(true);
-      const res = await axios.get(`${API_URL}/users/profile/${userId}`);
-      setProfile(res.data);
+      const [profileRes, productsRes] = await Promise.all([
+        axios.get(`${API_URL}/users/profile/${userId}`),
+        axios.get(`${API_URL}/products/byuser/${userId}`).catch(() => ({ data: [] })),
+      ]);
+      setProfile(profileRes.data);
+      setListingsCount(Array.isArray(productsRes.data) ? productsRes.data.length : 0);
     } catch (error) {
       console.error("Failed to fetch profile", error);
     } finally {
@@ -58,28 +65,26 @@ export default function ProfileScreen() {
   };
 
   const userStats = [
-    { label: "Listings", value: profile?.listingsCount || "0", icon: Package, color: "#9333EA" },
-    { label: "As Owner", value: profile?.avgOwnerRating?.toFixed(1) || "0.0", icon: Star, color: "#EAB308" },
-    { label: "As Renter", value: profile?.avgRenterRating?.toFixed(1) || "0.0", icon: Star, color: "#EAB308" },
-    { label: "Reviews", value: (profile?.reviewsAsOwner?.length || 0) + (profile?.reviewsAsRenter?.length || 0), icon: Package, color: "#16A34A" },
+    { label: "Listings", value: String(profile?.listingsCount ?? listingsCount ?? 0), icon: Package, color: "#9333EA" },
+    { label: "As Owner", value: Number(profile?.avgOwnerRating || 0).toFixed(1), icon: Star, color: "#EAB308" },
+    { label: "As Renter", value: Number(profile?.avgRenterRating || 0).toFixed(1), icon: Star, color: "#EAB308" },
+    { label: "Reviews", value: String((profile?.reviewsAsOwner?.length || 0) + (profile?.reviewsAsRenter?.length || 0)), icon: Shield, color: "#16A34A" },
   ];
 
   const menuItems = [
     { icon: Package, label: "My Listings", path: "/my-adds", color: "#9333EA" },
-    { icon: Package, label: "My Rentals", path: "/my-rentals", color: "#9333EA" },
+    { icon: Calendar, label: "My Rentals", path: "/my-rentals", color: "#2563EB" },
     { icon: Repeat, label: "Recurring Schedules", path: "/recurring-bookings", color: "#7C3AED" },
     { icon: Heart, label: "My Wishlist", path: "/wishlist", color: "#DC2626" },
     { icon: Bell, label: "Notifications", path: "/notifications", color: "#7C3AED" },
-    { icon: Star, label: "My Reviews", path: "/vendor/" + userId, color: "#CA8A04" },
-
-    { icon: Shield, label: "Trust & Safety", path: "/home", color: "#16A34A" },
+    ...(userId ? [{ icon: Star, label: "My Reviews", path: "/vendor/" + userId, color: "#CA8A04" }] : []),
     { icon: Settings, label: "Settings", path: "/settings", color: "#4B5563" },
   ];
 
   const handleLogout = () => {
-    setIsLoggedIn(false);
-    setUserEmail("");
-    setToken(null);
+    setAuthToken(null);
+    clearDates();
+    logout();
     navigate("/login", { replace: true });
   };
 
@@ -99,125 +104,131 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView 
-      style={styles.container} 
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Header with Gradient */}
-      <LinearGradient
-        colors={["#9333EA", "#7C3AED"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.header}
+    <SafeAreaView style={styles.safeRoot} edges={["top"]}>
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
       >
-        <SafeAreaView>
+        {/* Header with Gradient */}
+        <LinearGradient
+          colors={["#9333EA", "#7C3AED"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.header}
+        >
           <Text style={styles.headerTitle}>Profile</Text>
           <View style={styles.profileInfo}>
             <View style={styles.avatarContainer}>
               <Image
-                source={{ uri: "https://ui-avatars.com/api/?name=" + userData.username + "&background=random&size=200" }}
+                source={{ uri: "https://ui-avatars.com/api/?name=" + encodeURIComponent(userData.username || "User") + "&background=7C3AED&color=fff&size=200" }}
                 style={styles.avatar}
               />
-              <TouchableOpacity style={styles.editAvatarBtn}>
+              <View style={styles.editAvatarBtn}>
                 <User size={14} color="#9333EA" />
-              </TouchableOpacity>
+              </View>
             </View>
             <View style={styles.nameContainer}>
-              <Text style={styles.userName}>{userData.username}</Text>
+              <Text style={styles.userName} numberOfLines={1}>{userData.username}</Text>
               <View style={styles.locationRow}>
                 <MapPin size={14} color="#E9D5FF" />
-                <Text style={styles.userLocation}>{userData.city}</Text>
+                <Text style={styles.userLocation} numberOfLines={1}>{userData.city || "Pakistan"}</Text>
               </View>
-              <View style={styles.verifiedBadge}>
-                <Text style={styles.verifiedText}>Verified Member</Text>
+              {isLoggedIn && (
+                <View style={styles.verifiedBadge}>
+                  <Text style={styles.verifiedText}>Verified Member</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </LinearGradient>
+
+        {/* Stats Cards */}
+        <View style={styles.statsCard}>
+          <View style={styles.statsGrid}>
+            {userStats.map((stat, index) => (
+              <View key={index} style={styles.statItem}>
+                <stat.icon size={20} color={stat.color} />
+                <Text style={styles.statValue}>{stat.value}</Text>
+                <Text style={styles.statLabel} numberOfLines={1}>{stat.label}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Contact Info */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Contact Information</Text>
+          <View style={styles.infoList}>
+            <View style={styles.infoItem}>
+              <Mail size={20} color="#9CA3AF" style={styles.infoIcon} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoLabel}>Email</Text>
+                <Text style={styles.infoValue} numberOfLines={1}>{userData.email}</Text>
+              </View>
+            </View>
+            <View style={styles.infoItem}>
+              <Phone size={20} color="#9CA3AF" style={styles.infoIcon} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoLabel}>Phone</Text>
+                <Text style={styles.infoValue} numberOfLines={1}>{userData.phoneNo || "Not provided"}</Text>
+              </View>
+            </View>
+            <View style={styles.infoItem}>
+              <Calendar size={20} color="#9CA3AF" style={styles.infoIcon} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoLabel}>Account Status</Text>
+                <Text style={styles.infoValue}>{isLoggedIn ? "Active Member" : "Guest"}</Text>
               </View>
             </View>
           </View>
-        </SafeAreaView>
-      </LinearGradient>
+        </View>
 
-      {/* Stats Cards */}
-      <View style={styles.statsCard}>
-        <View style={styles.statsGrid}>
-          {userStats.map((stat, index) => (
-            <View key={index} style={styles.statItem}>
-              <stat.icon size={20} color={stat.color} />
-              <Text style={styles.statValue}>{stat.value}</Text>
-              <Text style={styles.statLabel}>{stat.label}</Text>
-            </View>
+        {/* Menu List */}
+        <View style={styles.menuCard}>
+          {menuItems.map((item, index) => (
+            <TouchableOpacity
+              key={index}
+              style={[styles.menuItem, index === menuItems.length - 1 && styles.noBorder]}
+              onPress={() => navigate(item.path)}
+            >
+              <View style={styles.menuLeft}>
+                <View style={styles.menuIconBox}>
+                  <item.icon size={20} color={item.color} />
+                </View>
+                <Text style={styles.menuLabel}>{item.label}</Text>
+              </View>
+              <ChevronRight size={20} color="#9CA3AF" />
+            </TouchableOpacity>
           ))}
         </View>
-      </View>
 
-      {/* Contact Info */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Contact Information</Text>
-        <View style={styles.infoList}>
-          <View style={styles.infoItem}>
-            <Mail size={20} color="#9CA3AF" style={styles.infoIcon} />
-            <View>
-              <Text style={styles.infoLabel}>Email</Text>
-              <Text style={styles.infoValue}>{userData.email}</Text>
-            </View>
-          </View>
-          <View style={styles.infoItem}>
-            <Phone size={20} color="#9CA3AF" style={styles.infoIcon} />
-            <View>
-              <Text style={styles.infoLabel}>Phone</Text>
-              <Text style={styles.infoValue}>{userData.phoneNo || "Not provided"}</Text>
-            </View>
-          </View>
-          <View style={styles.infoItem}>
-            <Calendar size={20} color="#9CA3AF" style={styles.infoIcon} />
-            <View>
-              <Text style={styles.infoLabel}>Account Status</Text>
-              <Text style={styles.infoValue}>Active Member</Text>
-            </View>
-          </View>
-        </View>
-      </View>
-
-      {/* Menu List */}
-      <View style={styles.menuCard}>
-        {menuItems.map((item, index) => (
-          <TouchableOpacity
-            key={index}
-            style={[styles.menuItem, index === menuItems.length - 1 && styles.noBorder]}
-            onPress={() => navigate(item.path)}
-          >
-            <View style={styles.menuLeft}>
-              <View style={styles.menuIconBox}>
-                <item.icon size={20} color={item.color} />
-              </View>
-              <Text style={styles.menuLabel}>{item.label}</Text>
-            </View>
-            <ChevronRight size={20} color="#9CA3AF" />
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {/* Logout Button */}
-      <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-        <LogOut size={20} color="#DC2626" style={styles.logoutIcon} />
-        <Text style={styles.logoutText}>Logout</Text>
-      </TouchableOpacity>
-    </ScrollView>
+        {/* Logout Button */}
+        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+          <LogOut size={20} color="#DC2626" style={styles.logoutIcon} />
+          <Text style={styles.logoutText}>{isLoggedIn ? "Logout" : "Sign In"}</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeRoot: {
+    flex: 1,
+    backgroundColor: "#9333EA",
+  },
   container: {
     flex: 1,
     backgroundColor: "#F9FAFB",
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: 24,
   },
   header: {
     paddingHorizontal: 24,
-    paddingTop: 40,
-    paddingBottom: 80,
+    paddingTop: 14,
+    paddingBottom: 64,
   },
   headerTitle: {
     fontSize: 24,
@@ -317,6 +328,7 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 10,
     color: "#6B7280",
+    textAlign: "center",
   },
   section: {
     marginHorizontal: 24,
@@ -400,11 +412,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 24,
     flexDirection: "row",
     backgroundColor: "#FEF2F2",
-    height: 60,
-    borderRadius: 24,
+    height: 56,
+    borderRadius: 20,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 100,
+    marginBottom: 16,
   },
   logoutIcon: {
     marginRight: 8,

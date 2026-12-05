@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate } from "react-router";
 import LinearGradient from "react-native-linear-gradient";
 import {
+  ArrowLeft,
   MapPin,
   Truck,
   Bike,
@@ -141,10 +142,11 @@ export default function CourierInfoScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Compact Header */}
         <LinearGradient
@@ -153,12 +155,21 @@ export default function CourierInfoScreen() {
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         >
-          <View style={styles.statusPill}>
-            <ShieldCheck size={14} color="#10B981" />
-            <Text style={styles.statusPillText}>Delivery Rider Setup</Text>
+          <View style={styles.bannerTopRow}>
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => navigate("/courier-home")}
+              activeOpacity={0.8}
+            >
+              <ArrowLeft size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+            <View style={styles.statusPill}>
+              <ShieldCheck size={14} color="#10B981" />
+              <Text style={styles.statusPillText}>Delivery Rider Setup</Text>
+            </View>
           </View>
-          <Text style={styles.bannerTitle}>{userName || "Delivery Partner"}</Text>
-          <Text style={styles.bannerSubtext}>
+          <Text style={styles.bannerTitle} numberOfLines={1}>{userName || "Delivery Partner"}</Text>
+          <Text style={styles.bannerSubtext} numberOfLines={1}>
             {activeCity}{userPhone ? ` • ${userPhone}` : ""}
           </Text>
         </LinearGradient>
@@ -312,10 +323,24 @@ const styles = StyleSheet.create({
   scrollContent: { paddingBottom: 36 },
   headerBanner: {
     paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 24,
+    paddingTop: 16,
+    paddingBottom: 22,
     borderBottomLeftRadius: 26,
     borderBottomRightRadius: 26,
+  },
+  bannerTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 10,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   statusPill: {
     flexDirection: "row",
@@ -323,10 +348,9 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     backgroundColor: "rgba(255, 255, 255, 0.2)",
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 16,
     gap: 6,
-    marginBottom: 8,
   },
   statusPillText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
   bannerTitle: { fontSize: 22, fontWeight: "800", color: "#FFFFFF" },
@@ -355,10 +379,11 @@ const styles = StyleSheet.create({
   vehicleGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
+    justifyContent: "space-between",
+    rowGap: 10,
   },
   vehicleOptionCard: {
-    width: "47.5%",
+    width: "48%",
     backgroundColor: "#F9FAFB",
     borderWidth: 1.5,
     borderColor: "#E5E7EB",
@@ -381,7 +406,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   vehicleIconCircleActive: { backgroundColor: "#9333EA" },
-  vehicleTitle: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  vehicleTitle: { fontSize: 13, fontWeight: "700", color: "#374151", textAlign: "center" },
   vehicleTitleActive: { color: "#6D28D9" },
   vehicleSelectedBadge: { position: "absolute", top: 8, right: 8 },
   inputGroup: { marginTop: 14 },
@@ -419,12 +444,13 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: "#F3E8FF",
     paddingVertical: 10,
+    paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "#DDD6FE",
   },
   calibrateBtnDisabled: { opacity: 0.6 },
-  calibrateBtnText: { fontSize: 12, fontWeight: "700", color: "#7C3AED" },
+  calibrateBtnText: { fontSize: 12, fontWeight: "700", color: "#7C3AED", flexShrink: 1 },
   mapBtn: {
     flex: 1,
     flexDirection: "row",
@@ -433,9 +459,10 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: "#9333EA",
     paddingVertical: 10,
+    paddingHorizontal: 10,
     borderRadius: 10,
   },
-  mapBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  mapBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF", flexShrink: 1 },
   submitButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -444,9 +471,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 20,
     paddingVertical: 15,
+    paddingHorizontal: 16,
     borderRadius: 14,
     elevation: 4,
   },
   submitButtonDisabled: { opacity: 0.6 },
-  submitButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  submitButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", flexShrink: 1 },
 });

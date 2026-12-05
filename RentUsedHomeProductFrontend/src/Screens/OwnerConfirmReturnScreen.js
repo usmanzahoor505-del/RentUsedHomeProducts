@@ -31,6 +31,7 @@ export default function OwnerConfirmReturnScreen() {
 
   const [uploadedPhotos, setUploadedPhotos] = useState([]);
   const [notes, setNotes] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   React.useEffect(() => {
@@ -80,7 +81,8 @@ export default function OwnerConfirmReturnScreen() {
       Alert.alert("Required", "Please rate the customer's behavior.");
       return;
     }
-    
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       await axios.put(`${API_URL}/rental/confirm-return/${id}`, {
         renterRating: customerRating,
@@ -90,6 +92,8 @@ export default function OwnerConfirmReturnScreen() {
     } catch (error) {
       console.error("Confirm Return Error:", error);
       Alert.alert("Error", "Failed to confirm return.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -153,7 +157,12 @@ export default function OwnerConfirmReturnScreen() {
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Item Summary */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Item Summary</Text>
@@ -162,9 +171,9 @@ export default function OwnerConfirmReturnScreen() {
               source={{ uri: (rental?.product?.primaryImage && rental.product.primaryImage.startsWith('/') ? IMAGE_BASE_URL + rental.product.primaryImage : rental?.product?.primaryImage) || "https://images.unsplash.com/photo-1640955014216-75201056c829?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=400&h=300" }} 
               style={styles.summaryImg} 
             />
-            <View>
-              <Text style={styles.summaryName}>{rental?.product?.title || "Product"}</Text>
-              <Text style={styles.summaryRenter}>Returned by {rental?.renter?.username || "Customer"}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.summaryName} numberOfLines={2}>{rental?.product?.title || "Product"}</Text>
+              <Text style={styles.summaryRenter} numberOfLines={1}>Returned by {rental?.renter?.username || "Customer"}</Text>
             </View>
           </View>
         </View>
@@ -195,7 +204,9 @@ export default function OwnerConfirmReturnScreen() {
         {/* Condition Assessment */}
         <View style={styles.card}>
           <View style={styles.conditionHeader}>
-            <Text style={styles.cardTitle}>Return Condition Assessment</Text>
+            <Text style={[styles.cardTitle, { marginBottom: 0, flex: 1, marginRight: 8 }]}>
+              Return Condition Assessment
+            </Text>
             <Text style={styles.conditionValueText}>{condition}/10</Text>
           </View>
           
@@ -279,13 +290,18 @@ export default function OwnerConfirmReturnScreen() {
 
       </ScrollView>
 
-      {/* Footer */}
+      {/* Non-absolute Flex Footer */}
       <View style={styles.footer}>
         <TouchableOpacity 
-          style={styles.confirmBtn} 
+          style={[styles.confirmBtn, isSubmitting && { opacity: 0.65 }]} 
           onPress={handleConfirmReturn}
+          disabled={isSubmitting}
         >
-          <Text style={styles.confirmBtnText}>Confirm Return</Text>
+          {isSubmitting ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.confirmBtnText}>Confirm Return</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -300,9 +316,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -312,6 +327,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     justifyContent: "center",
+    alignItems: "center",
     marginRight: 10,
   },
   headerTitle: {
@@ -324,8 +340,8 @@ const styles = StyleSheet.create({
     color: "#6B7280",
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 150,
+    padding: 16,
+    paddingBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -510,6 +526,7 @@ const styles = StyleSheet.create({
   },
   photoList: {
     flexDirection: "row",
+    paddingTop: 6,
   },
   photoContainer: {
     position: "relative",
@@ -561,22 +578,18 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   confirmBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 12,
   },
   confirmBtnText: {
     color: "#FFFFFF",

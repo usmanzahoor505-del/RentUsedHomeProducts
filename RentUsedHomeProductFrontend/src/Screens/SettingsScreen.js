@@ -67,9 +67,12 @@ export default function SettingsScreen() {
   );
 
   const handleStopSchedule = (schedule) => {
+    const label = schedule.isBundle && schedule.bundleName
+      ? schedule.bundleName
+      : (schedule.originalProduct?.title || "this item");
     Alert.alert(
       "Stop Recurring Process?",
-      `Your function for Every ${schedule.dayName} ("${schedule.originalProduct?.title}") will be permanently stopped. Any upcoming pending auto-booked requests will also be cancelled and their dates released.`,
+      `Your schedule for Every ${schedule.dayName} ("${label}") will be permanently stopped. Any upcoming pending auto-booked requests will also be cancelled and their dates released.`,
       [
         { text: "Keep Active", style: "cancel" },
         {
@@ -183,9 +186,13 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
+        {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigate(-1)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
           <ArrowLeft size={22} color="#111827" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Settings</Text>
@@ -212,9 +219,9 @@ export default function SettingsScreen() {
               <User size={22} color="#9333EA" />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.accountName}>{userName || "User"}</Text>
-              <Text style={styles.accountSub}>
-                {userEmail || "—"} • {userCity || "Rawalpindi"}
+              <Text style={styles.accountName} numberOfLines={1}>{userName || "User"}</Text>
+              <Text style={styles.accountSub} numberOfLines={1}>
+                {userEmail || "—"}{userCity ? ` • ${userCity}` : ""}
               </Text>
             </View>
           </View>
@@ -222,9 +229,9 @@ export default function SettingsScreen() {
 
         {/* Recurring Bookings Control Center */}
         <View style={styles.sectionHeaderRow}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
             <Repeat size={16} color="#9333EA" style={{ marginRight: 6 }} />
-            <Text style={styles.sectionTitle}>Recurring Bookings Control</Text>
+            <Text style={styles.sectionTitle} numberOfLines={1}>Recurring Bookings Control</Text>
           </View>
           <TouchableOpacity onPress={() => navigate("/recurring-bookings")}>
             <Text style={styles.viewAllLink}>View All ({schedules.length})</Text>
@@ -289,7 +296,7 @@ export default function SettingsScreen() {
                         disabled={isBusy}
                       >
                         <SkipForward size={13} color="#6D28D9" style={{ marginRight: 4 }} />
-                        <Text style={styles.skipBtnText}>Skip {sched.dayName}</Text>
+                        <Text style={styles.skipBtnText} numberOfLines={1}>Skip {sched.dayName}</Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
@@ -469,9 +476,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#DDD6FE",
     paddingVertical: 8,
+    paddingHorizontal: 8,
     borderRadius: 9,
   },
-  skipBtnText: { fontSize: 11, fontWeight: "700", color: "#6D28D9" },
+  skipBtnText: { fontSize: 11, fontWeight: "700", color: "#6D28D9", flexShrink: 1 },
   pauseBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -479,7 +487,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFBEB",
     borderWidth: 1,
     borderColor: "#FDE68A",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 9,
   },
@@ -491,7 +499,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FEF2F2",
     borderWidth: 1,
     borderColor: "#FECACA",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 9,
   },
@@ -502,10 +510,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#DC2626",
     paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: 12,
     marginTop: 6,
   },
-  stopAllBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  stopAllBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", flexShrink: 1 },
   menuRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
   menuLabel: { flex: 1, fontSize: 14, fontWeight: "600", color: "#111827" },
   divider: { height: 1, backgroundColor: "#F3F4F6", marginVertical: 4 },

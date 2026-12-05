@@ -166,7 +166,7 @@ export default function MyRentalsScreen() {
             ) : (
               <MapPin size={11} color="#FFFFFF" style={{ marginRight: 4 }} />
             )}
-            <Text style={styles.deliveryModeText}>
+            <Text style={styles.deliveryModeText} numberOfLines={1}>
               {isCourier ? `Delivery: ${item.deliveryStatus || "Pending"}` : "Self-Pickup"}
             </Text>
           </View>
@@ -174,7 +174,7 @@ export default function MyRentalsScreen() {
           {/* Status Pill (Top-Right) */}
           <View style={[styles.statusBadge, { backgroundColor: statusStyle.bg }]}>
             <Text style={[styles.statusText, { color: statusStyle.text }]}>
-              {item.status.replace("_", " ").toUpperCase()}
+              {item.status.replace(/_/g, " ").toUpperCase()}
             </Text>
           </View>
         </View>
@@ -272,9 +272,9 @@ export default function MyRentalsScreen() {
                       navigate(`/delivery-tracking/${item.id}`);
                     }}
                   >
-                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 6 }}>
                       <Truck size={15} color="#7C3AED" style={{ marginRight: 6 }} />
-                      <Text style={styles.trackDeliveryBtnText}>Track Delivery / Send Rider</Text>
+                      <Text style={styles.trackDeliveryBtnText} numberOfLines={1}>Track Delivery / Send Rider</Text>
                     </View>
                     <ChevronRight size={16} color="#7C3AED" />
                   </TouchableOpacity>
@@ -466,6 +466,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 10,
     left: 10,
+    maxWidth: "56%",
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "rgba(17, 24, 39, 0.78)",
@@ -473,7 +474,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 10,
   },
-  deliveryModeText: { fontSize: 10, fontWeight: "700", color: "#FFFFFF" },
+  deliveryModeText: { fontSize: 10, fontWeight: "700", color: "#FFFFFF", flexShrink: 1 },
   statusBadge: {
     position: "absolute",
     top: 10,
@@ -569,7 +570,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 12,
   },
-  trackDeliveryBtnText: { fontSize: 12, fontWeight: "700", color: "#6D28D9" },
+  trackDeliveryBtnText: { fontSize: 12, fontWeight: "700", color: "#6D28D9", flexShrink: 1 },
   completedAction: {
     flexDirection: "row",
     alignItems: "center",
@@ -580,7 +581,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
   },
-  completedText: { fontSize: 13, fontWeight: "700", color: "#15803D" },
+  completedText: { fontSize: 13, fontWeight: "700", color: "#15803D", flexShrink: 1 },
   pendingAction: {
     flexDirection: "row",
     alignItems: "center",
@@ -591,7 +592,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
   },
-  pendingText: { fontSize: 13, fontWeight: "700", color: "#A16207" },
+  pendingText: { fontSize: 13, fontWeight: "700", color: "#A16207", flexShrink: 1 },
   pendingActionRow: {
     flexDirection: "row",
     alignItems: "center",

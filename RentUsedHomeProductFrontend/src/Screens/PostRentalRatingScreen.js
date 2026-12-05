@@ -84,7 +84,12 @@ export default function PostRentalRatingScreen() {
         <Text style={styles.headerTitle}>Post-Rental Rating</Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Product Info Card */}
         <View style={styles.productCard}>
           <Image source={{ uri: rentalInfo.productImage }} style={styles.productImg} />
@@ -101,7 +106,7 @@ export default function PostRentalRatingScreen() {
               <View style={[styles.sectionIcon, { backgroundColor: "#9333EA" }]}>
                 <User size={20} color="#FFFFFF" />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.sectionTitle}>Customer Section</Text>
                 <Text style={styles.sectionSubtitle}>Rate your rental experience</Text>
               </View>
@@ -139,7 +144,7 @@ export default function PostRentalRatingScreen() {
               <View style={[styles.sectionIcon, { backgroundColor: "#9333EA" }]}>
                 <Package size={20} color="#FFFFFF" />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.sectionTitle}>Owner Section</Text>
                 <Text style={styles.sectionSubtitle}>Rate the customer & return condition</Text>
               </View>
@@ -168,8 +173,8 @@ export default function PostRentalRatingScreen() {
               <Text style={[styles.ratingLabel, { color: "#9333EA" }]}>{getRatingLabel(returnConditionRating)}</Text>
             </View>
 
-            {/* Warning Box */}
-            {returnConditionRating > 0 && returnConditionRating < rentalInfo.originalCondition / 2 && (
+            {/* Warning Box (Triggers only for Poor/Fair return condition <= 2 stars) */}
+            {returnConditionRating > 0 && returnConditionRating <= 2 && (
               <View style={styles.warningBox}>
                 <AlertCircle size={20} color="#EF4444" style={{ marginRight: 10 }} />
                 <View style={{ flex: 1 }}>
@@ -222,9 +227,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -234,6 +238,8 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     justifyContent: "center",
+    alignItems: "center",
+    marginRight: 10,
   },
   headerTitle: {
     fontSize: 18,
@@ -241,8 +247,8 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 100,
+    padding: 16,
+    paddingBottom: 24,
   },
   productCard: {
     backgroundColor: "#FFFFFF",
@@ -267,10 +273,12 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#111827",
     marginBottom: 4,
+    textAlign: "center",
   },
   rentalRoles: {
     fontSize: 12,
     color: "#6B7280",
+    textAlign: "center",
   },
   sectionWrapper: {
     padding: 2,
@@ -412,19 +420,16 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },
   submitBtn: {
     backgroundColor: "#9333EA",
-    height: 60,
-    borderRadius: 20,
+    height: 54,
+    borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     elevation: 4,

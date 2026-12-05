@@ -7,31 +7,23 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
-  TextInput,
   Image,
   Linking,
-  Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate, useParams } from "react-router";
 import {
   ArrowLeft,
-  MapPin,
   Phone,
-  Camera,
   CheckCircle2,
   ShieldCheck,
   Navigation,
-  ExternalLink,
   Package,
   AlertCircle,
-  Truck,
 } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 import { useUser } from "../context/UserContext";
 import api, { IMAGE_BASE_URL } from "../utils/api";
-
-const { width } = Dimensions.get("window");
 
 export default function CourierDeliveryScreen() {
   const navigate = useNavigate();
@@ -193,11 +185,31 @@ export default function CourierDeliveryScreen() {
     }
   };
 
-  if (isLoading || !delivery) {
+  if (isLoading) {
     return (
       <SafeAreaView style={styles.centerContainer}>
         <ActivityIndicator size="large" color="#9333EA" />
         <Text style={{ marginTop: 12, color: "#6B7280" }}>Loading delivery details...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (!delivery) {
+    return (
+      <SafeAreaView style={styles.centerContainer}>
+        <AlertCircle size={44} color="#DC2626" />
+        <Text style={{ marginTop: 12, fontSize: 16, fontWeight: "700", color: "#111827" }}>
+          Delivery not found
+        </Text>
+        <Text style={{ marginTop: 4, color: "#6B7280", textAlign: "center", paddingHorizontal: 24 }}>
+          Could not load this delivery job. Please go back and refresh.
+        </Text>
+        <TouchableOpacity
+          style={{ marginTop: 18, backgroundColor: "#9333EA", paddingHorizontal: 20, paddingVertical: 11, borderRadius: 12 }}
+          onPress={() => navigate("/courier-home")}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Back to Jobs</Text>
+        </TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -581,6 +593,7 @@ const styles = StyleSheet.create({
   headerTitleWrap: {
     flex: 1,
     marginLeft: 12,
+    marginRight: 8,
   },
   headerTitle: {
     fontSize: 16,
@@ -648,6 +661,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#374151",
     marginTop: 6,
+    textAlign: "center",
   },
   stepConnector: {
     flex: 1,
@@ -736,6 +750,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   sectionHeading: {
+    flex: 1,
     fontSize: 15,
     fontWeight: "700",
     color: "#111827",
@@ -830,27 +845,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 2,
   },
-  otpInputLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#374151",
-    marginBottom: 6,
-  },
-  otpInput: {
-    backgroundColor: "#F3F4F6",
-    borderRadius: 12,
-    height: 48,
-    textAlign: "center",
-    fontSize: 20,
-    fontWeight: "bold",
-    letterSpacing: 8,
-    color: "#111827",
-    marginBottom: 12,
-  },
   primaryActionBtn: {
     backgroundColor: "#9333EA",
     borderRadius: 12,
     height: 48,
+    paddingHorizontal: 14,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -858,6 +857,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#10B981",
     borderRadius: 12,
     height: 48,
+    paddingHorizontal: 14,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -875,6 +875,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#ECFDF5",
     paddingVertical: 14,
+    paddingHorizontal: 14,
     borderRadius: 12,
     marginTop: 12,
     gap: 8,
@@ -883,5 +884,6 @@ const styles = StyleSheet.create({
     color: "#059669",
     fontWeight: "700",
     fontSize: 14,
+    flexShrink: 1,
   },
 });

@@ -203,6 +203,7 @@ export default function LoginScreen() {
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {/* Logo Section */}
           <View style={styles.logoContainer}>
@@ -248,7 +249,7 @@ export default function LoginScreen() {
                         activeOpacity={0.8}
                       >
                         <User size={16} color={role === "Customer" ? "#FFFFFF" : "#6B7280"} />
-                        <Text style={[styles.roleOptionText, role === "Customer" && styles.roleOptionTextActive]}>
+                        <Text style={[styles.roleOptionText, role === "Customer" && styles.roleOptionTextActive]} numberOfLines={1}>
                           Customer
                         </Text>
                       </TouchableOpacity>
@@ -258,7 +259,7 @@ export default function LoginScreen() {
                         activeOpacity={0.8}
                       >
                         <Truck size={16} color={role === "Courier" ? "#FFFFFF" : "#6B7280"} />
-                        <Text style={[styles.roleOptionText, role === "Courier" && styles.roleOptionTextActive]}>
+                        <Text style={[styles.roleOptionText, role === "Courier" && styles.roleOptionTextActive]} numberOfLines={1}>
                           Delivery Rider
                         </Text>
                       </TouchableOpacity>
@@ -307,6 +308,8 @@ export default function LoginScreen() {
                       placeholder="CNIC (XXXXX-XXXXXXX-X)"
                       value={cnic}
                       onChangeText={setCnic}
+                      keyboardType="numbers-and-punctuation"
+                      maxLength={15}
                       placeholderTextColor="#9CA3AF"
                     />
                   </View>
@@ -336,7 +339,11 @@ export default function LoginScreen() {
                   secureTextEntry={!showPassword}
                   placeholderTextColor="#9CA3AF"
                 />
-                <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                <TouchableOpacity
+                  onPress={() => setShowPassword(!showPassword)}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  style={{ padding: 4 }}
+                >
                   {showPassword ? (
                     <EyeOff size={20} color="#9CA3AF" />
                   ) : (
@@ -346,25 +353,27 @@ export default function LoginScreen() {
               </View>
 
               {!isLogin && (
-                <View style={[styles.inputWrapper, { paddingRight: 10 }]}>
+                <View style={[styles.inputWrapper, { paddingRight: 4 }]}>
                   <MapPin style={styles.inputIcon} size={20} color="#9CA3AF" />
                   <Picker
                     selectedValue={city}
                     onValueChange={(itemValue) => setCity(itemValue)}
                     style={styles.picker}
-
+                    dropdownIconColor="#6B7280"
                   >
                     {pakistaniCities.map((cityName) => (
-                      <Picker.Item key={cityName} label={cityName} value={cityName} />
+                      <Picker.Item key={cityName} label={cityName} value={cityName} color="#1F2937" />
                     ))}
                   </Picker>
-                  <ChevronDown size={20} color="#9CA3AF" />
                 </View>
               )}
             </View>
 
             {isLogin && (
-              <TouchableOpacity style={styles.forgotBtn}>
+              <TouchableOpacity
+                style={styles.forgotBtn}
+                onPress={() => Alert.alert("Reset Password", "Please contact Easy Rent support or use your registered email to reset your password.")}
+              >
                 <Text style={styles.forgotText}>Forgot Password?</Text>
               </TouchableOpacity>
             )}
@@ -490,12 +499,13 @@ const styles = StyleSheet.create({
   },
   picker: {
     flex: 1,
+    height: 54,
     color: "#1F2937",
   },
   forgotBtn: {
     alignSelf: "flex-end",
-    marginTop: 8,
-    marginBottom: 24,
+    marginTop: 10,
+    marginBottom: 4,
   },
   forgotText: {
     color: "#9333EA",
@@ -552,8 +562,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 10,
+    paddingHorizontal: 6,
     borderRadius: 10,
-    gap: 6,
+    gap: 5,
   },
   roleOptionActive: {
     backgroundColor: "#9333EA",
@@ -564,9 +575,10 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   roleOptionText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
     color: "#6B7280",
+    flexShrink: 1,
   },
   roleOptionTextActive: {
     color: "#FFFFFF",

@@ -14,7 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate, useParams } from "react-router";
 import { ArrowLeft, Star, User } from "lucide-react-native";
 import axios from "axios";
-import { API_URL } from "../utils/api";
+import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 
 export default function ProductRatingReviewScreen() {
   const navigate = useNavigate();
@@ -83,7 +83,7 @@ export default function ProductRatingReviewScreen() {
       await axios.put(`${API_URL}/rental/rate-product/${id}`, payload);
 
       Alert.alert("✅ Success", "Thank you for your feedback!", [
-        { text: "OK", onPress: () => navigate("/return-status/" + id) }
+        { text: "OK", onPress: () => navigate("/my-rentals") }
       ]);
     } catch (error) {
       console.error("Failed to submit review", error);
@@ -112,11 +112,22 @@ export default function ProductRatingReviewScreen() {
         <Text style={styles.headerTitle}>Rate Your Experience</Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Product Info Card */}
         <View style={styles.card}>
           <Image 
-            source={{ uri: rentalData?.product?.primaryImage || "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80" }} 
+            source={{
+              uri: rentalData?.product?.primaryImage
+                ? (rentalData.product.primaryImage.startsWith("/")
+                    ? IMAGE_BASE_URL + rentalData.product.primaryImage
+                    : rentalData.product.primaryImage)
+                : "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=400&q=80",
+            }} 
             style={styles.productImage} 
           />
           <Text style={styles.productName}>{rentalData?.product?.title}</Text>
@@ -202,7 +213,9 @@ export default function ProductRatingReviewScreen() {
           {isSubmitting ? (
             <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.submitBtnText}>Submit Rating & Review</Text>
+            <Text style={[styles.submitBtnText, (productRating === 0 || ownerRating === 0) && { color: "#6B7280" }]}>
+              Submit Rating & Review
+            </Text>
           )}
         </TouchableOpacity>
       </View>
@@ -224,9 +237,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
@@ -245,8 +257,8 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 120,
+    padding: 16,
+    paddingBottom: 24,
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -271,10 +283,12 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#111827",
     marginBottom: 4,
+    textAlign: "center",
   },
   ownerText: {
     fontSize: 13,
     color: "#6B7280",
+    textAlign: "center",
   },
   questionText: {
     fontSize: 14,
@@ -313,12 +327,9 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: "#FFFFFF",
-    padding: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
   },

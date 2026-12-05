@@ -59,9 +59,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   tab: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    width: width / 4,
   },
   label: {
     fontSize: 12,
