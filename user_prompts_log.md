@@ -1616,3 +1616,21 @@ This document records all prompts and instructions provided by the user in this 
      - Replaced the broken hidden-WebView HTML5 geolocation bridge (which failed to acquire GPS on Android `about:blank`) with `fetchUserCurrentLocation(city)` for instant, reliable GPS acquisition plus a **`Pin on Map`** (`LocationMapPicker`) button.
   4. **Build & Git Sync**:
      - Recompiled `index.android.bundle`, built Android Debug APK (`assembleDebug`), and pushed to `origin/main`.
+
+---
+
+### Prompt 78
+- **Timestamp**: 2026-12-05T16:59:54+05:00
+- **Prompt**:
+  ```text
+  listrn you havr to remove alll product and user login from my database because evrything is messed up and i did't understad anything now you have to add 3 city with evry city have 5 products and remember pakistani product and name.and make 3 new user id with mail nad login password also with 2 rider crediantel
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Created & Executed Clean Database Reset + Seed Script (`reset_and_seed_clean_pakistani_db.sql`)**:
+     - Wiped all old users, products, images, rentals, deliveries, delivery requests, wishlists, notifications, and recurring bookings in FK-safe order and reseeded all IDENTITY counters to `0` (kept `Categories` & `Category_Attributes` intact).
+     - Seeded **3 Customer/Owner accounts** (`usman@easyrent.pk` Rawalpindi, `hamza@easyrent.pk` Lahore, `ayesha@easyrent.pk` Islamabad) + **2 Delivery Rider accounts** (`bilal.rider@easyrent.pk` Rawalpindi Motorcycle `RWP-7788`, `zain.rider@easyrent.pk` Lahore Pickup Van `LEB-4422`), all with password `123456`.
+     - Seeded **15 authentic Pakistani products** (5 in Rawalpindi, 5 in Lahore, 5 in Islamabad) with realistic Pakistani brands, neighborhood GPS coordinates, and 9 newly generated crisp local product photos stored in `wwwroot/uploads/products/`.
+  3. **Live Verification & Git Sync**:
+     - Verified all 5 logins via `POST /api/users/login` (`HTTP 200`), all 15 products via `GET /api/products`, all `15 / 15` product images via `HTTP 200 HEAD`, and both riders on `GET /api/deliveries/couriers/nearby`.
+     - Committed and pushed seed script & product photos to `origin/main`.
