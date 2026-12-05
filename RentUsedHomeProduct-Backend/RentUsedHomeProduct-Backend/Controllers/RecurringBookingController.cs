@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using RentUsedHomeProduct_Backend.DTOs;
 using RentUsedHomeProduct_Backend.Models;
@@ -96,24 +97,45 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
             var product = orderedProducts[0];
 
-            if (dto.DayOfWeek < 0 || dto.DayOfWeek > 6)
-                return BadRequest(new { message = "DayOfWeek must be between 0 (Sunday) and 6 (Saturday)." });
-
+            var normalizedFreq = RecurringBookingProcessor.NormalizeFrequency(dto.Frequency);
             var durationDays = Math.Max(1, dto.DurationDays);
-            var totalOccurrences = Math.Clamp(dto.TotalOccurrences, 1, 52);
+            var totalOccurrences = Math.Clamp(dto.TotalOccurrences, 2, 52);
 
-            // Determine first occurrence date matching requested DayOfWeek (e.g. next Friday)
-            var baseDate = (dto.FirstOccurrenceDate.HasValue && dto.FirstOccurrenceDate.Value.Date >= DateTime.Today)
-                ? dto.FirstOccurrenceDate.Value.Date
-                : DateTime.Today;
-            var firstOccurrence = RecurringBookingProcessor.CalculateNextDateForDayOfWeek(baseDate, dto.DayOfWeek);
+            // Preserve exact Date & Time (HH:mm) according to frequency:
+            // - SameDay: Today + selected time
+            // - Daily / Monthly: Exact selected start date + time
+            // - Weekly / BiWeekly: Next matching DayOfWeek >= start date + selected time
+            var requestedDt = dto.FirstOccurrenceDate ?? DateTime.Now;
+            var timeOfDay = requestedDt.TimeOfDay;
+            var baseDate = requestedDt.Date >= DateTime.Today ? requestedDt.Date : DateTime.Today;
+
+            DateTime firstOccurrence;
+            int resolvedDayOfWeek = dto.DayOfWeek;
+
+            if (normalizedFreq == "SameDay")
+            {
+                firstOccurrence = DateTime.Today.Add(timeOfDay);
+                resolvedDayOfWeek = (int)firstOccurrence.DayOfWeek;
+            }
+            else if (normalizedFreq == "Daily" || normalizedFreq == "Monthly")
+            {
+                firstOccurrence = baseDate.Add(timeOfDay);
+                resolvedDayOfWeek = (int)firstOccurrence.DayOfWeek;
+            }
+            else
+            {
+                if (dto.DayOfWeek < 0 || dto.DayOfWeek > 6)
+                    return BadRequest(new { message = "DayOfWeek must be between 0 (Sunday) and 6 (Saturday)." });
+                firstOccurrence = RecurringBookingProcessor.CalculateNextDateForDayOfWeek(baseDate.Add(timeOfDay), dto.DayOfWeek);
+                resolvedDayOfWeek = dto.DayOfWeek;
+            }
 
             var isDelivery = dto.DeliveryOption == "CourierDelivery";
             var deliveryFee = isDelivery ? (dto.DeliveryFee ?? 250m) : 0m;
             var isBundle = orderedProducts.Count > 1;
             var bundleName = !string.IsNullOrWhiteSpace(dto.BundleName)
                 ? dto.BundleName.Trim()
-                : (isBundle ? $"{RecurringBookingProcessor.GetDayName(dto.DayOfWeek)} Function Bundle ({orderedProducts.Count} items)" : null);
+                : (isBundle ? $"{normalizedFreq} Function Bundle ({orderedProducts.Count} items)" : null);
 
             var schedule = new RecurringBooking
             {
@@ -121,8 +143,8 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 OriginalProductId = product.ProductId,
                 CategoryId = product.CategoryId,
                 SubCategoryId = product.SubCategoryId > 0 ? product.SubCategoryId : null,
-                DayOfWeek = dto.DayOfWeek,
-                Frequency = string.IsNullOrWhiteSpace(dto.Frequency) ? "Weekly" : dto.Frequency,
+                DayOfWeek = resolvedDayOfWeek,
+                Frequency = normalizedFreq,
                 DurationDays = durationDays,
                 DeliveryOption = isDelivery ? "CourierDelivery" : "SelfPickup",
                 DeliveryAddress = isDelivery ? dto.DeliveryAddress : null,
@@ -164,14 +186,18 @@ namespace RentUsedHomeProduct_Backend.Controllers
             {
                 message = firstResult != null
                     ? firstResult.Message
-                    : $"Recurring schedule created for every {RecurringBookingProcessor.GetDayName(schedule.DayOfWeek)}!",
+                    : $"Recurring schedule created ({RecurringBookingProcessor.FormatFrequencyLabel(schedule.Frequency, schedule.DayOfWeek, schedule.NextOccurrenceDate)})!",
                 recurringId = schedule.RecurringId,
                 bundleName = schedule.BundleName,
                 isBundle,
                 itemCount = orderedProducts.Count,
                 preferSameOwnerBundle = schedule.PreferSameOwnerBundle,
+                frequency = schedule.Frequency,
+                frequencyLabel = RecurringBookingProcessor.FormatFrequencyLabel(schedule.Frequency, schedule.DayOfWeek, schedule.NextOccurrenceDate),
                 dayName = RecurringBookingProcessor.GetDayName(schedule.DayOfWeek),
+                scheduledTime = schedule.NextOccurrenceDate.ToString("HH:mm"),
                 nextOccurrenceDate = schedule.NextOccurrenceDate.ToString("yyyy-MM-dd"),
+                nextOccurrenceDateTime = schedule.NextOccurrenceDate.ToString("yyyy-MM-ddTHH:mm:ss"),
                 firstOccurrence = firstResult
             });
         }
@@ -218,11 +244,14 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 ItemCount = (s.Items != null && s.Items.Count > 0) ? s.Items.Count : 1,
                 s.DayOfWeek,
                 DayName = RecurringBookingProcessor.GetDayName(s.DayOfWeek),
-                s.Frequency,
+                Frequency = RecurringBookingProcessor.NormalizeFrequency(s.Frequency),
+                FrequencyLabel = RecurringBookingProcessor.FormatFrequencyLabel(s.Frequency, s.DayOfWeek, s.NextOccurrenceDate),
+                ScheduledTime = s.NextOccurrenceDate.ToString("HH:mm"),
                 s.DurationDays,
                 s.DeliveryOption,
                 s.DeliveryFee,
                 NextOccurrenceDate = s.NextOccurrenceDate.ToString("yyyy-MM-dd"),
+                NextOccurrenceDateTime = s.NextOccurrenceDate.ToString("yyyy-MM-ddTHH:mm:ss"),
                 s.TotalOccurrences,
                 s.CompletedOccurrences,
                 s.Status,
@@ -350,11 +379,90 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // CANCEL / STOP RECURRING PROCESS (e.g., Friday function cancelled!)
+        // CHANGE FREQUENCY OF RECURRING SCHEDULE (SameDay / Daily / Weekly / Monthly)
+        // PUT: api/recurring/frequency/1
+        // =====================
+        [HttpPut("frequency/{id}")]
+        public async Task<IActionResult> UpdateFrequency(int id, [FromBody] UpdateRecurringFrequencyDto dto)
+        {
+            var schedule = await _context.RecurringBookings.FindAsync(id);
+            if (schedule == null)
+                return NotFound(new { message = "Recurring schedule not found!" });
+
+            if (schedule.Status == "Cancelled" || schedule.Status == "Completed")
+                return BadRequest(new { message = $"Cannot change frequency on a {schedule.Status} schedule." });
+
+            var allowed = new[] { "SameDay", "Daily", "Weekly", "Monthly" };
+            var normalizedFreq = RecurringBookingProcessor.NormalizeFrequency(dto.Frequency);
+            if (!allowed.Contains(normalizedFreq, StringComparer.OrdinalIgnoreCase))
+                return BadRequest(new { message = "Frequency must be SameDay, Daily, Weekly, or Monthly." });
+
+            schedule.Frequency = normalizedFreq;
+            var timeOfDay = dto.NextOccurrenceDate?.TimeOfDay ?? schedule.NextOccurrenceDate.TimeOfDay;
+
+            if (dto.DayOfWeek.HasValue && dto.DayOfWeek.Value >= 0 && dto.DayOfWeek.Value <= 6)
+            {
+                schedule.DayOfWeek = dto.DayOfWeek.Value;
+            }
+
+            if (dto.NextOccurrenceDate.HasValue)
+            {
+                schedule.NextOccurrenceDate = dto.NextOccurrenceDate.Value;
+                if (normalizedFreq != "Weekly")
+                    schedule.DayOfWeek = (int)schedule.NextOccurrenceDate.DayOfWeek;
+            }
+            else if (normalizedFreq == "SameDay")
+            {
+                schedule.NextOccurrenceDate = DateTime.Today.Add(timeOfDay);
+                schedule.DayOfWeek = (int)schedule.NextOccurrenceDate.DayOfWeek;
+            }
+            else if (normalizedFreq == "Weekly")
+            {
+                var baseDate = schedule.NextOccurrenceDate.Date >= DateTime.Today
+                    ? schedule.NextOccurrenceDate.Date
+                    : DateTime.Today;
+                schedule.NextOccurrenceDate = RecurringBookingProcessor.CalculateNextDateForDayOfWeek(
+                    baseDate.Add(timeOfDay),
+                    schedule.DayOfWeek);
+            }
+            else
+            {
+                var baseDate = schedule.NextOccurrenceDate.Date >= DateTime.Today
+                    ? schedule.NextOccurrenceDate.Date
+                    : DateTime.Today;
+                schedule.NextOccurrenceDate = baseDate.Add(timeOfDay);
+                schedule.DayOfWeek = (int)schedule.NextOccurrenceDate.DayOfWeek;
+            }
+
+            await _context.SaveChangesAsync();
+
+            var label = RecurringBookingProcessor.FormatFrequencyLabel(
+                schedule.Frequency,
+                schedule.DayOfWeek,
+                schedule.NextOccurrenceDate);
+
+            return Ok(new
+            {
+                message = $"Frequency updated to {label}.",
+                recurringId = schedule.RecurringId,
+                frequency = schedule.Frequency,
+                frequencyLabel = label,
+                dayOfWeek = schedule.DayOfWeek,
+                dayName = RecurringBookingProcessor.GetDayName(schedule.DayOfWeek),
+                scheduledTime = schedule.NextOccurrenceDate.ToString("HH:mm"),
+                nextOccurrenceDate = schedule.NextOccurrenceDate.ToString("yyyy-MM-dd"),
+                nextOccurrenceDateTime = schedule.NextOccurrenceDate.ToString("yyyy-MM-ddTHH:mm:ss")
+            });
+        }
+
+        // =====================
+        // CANCEL / STOP RECURRING PROCESS
         // PUT: api/recurring/cancel/1
         // =====================
         [HttpPut("cancel/{id}")]
-        public async Task<IActionResult> CancelRecurring(int id, [FromBody] CancelRecurringDto? dto = null)
+        public async Task<IActionResult> CancelRecurring(
+            int id,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelRecurringDto? dto = null)
         {
             var schedule = await _context.RecurringBookings
                 .Include(rb => rb.Renter)
@@ -380,7 +488,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
         }
 
         // =====================
-        // SKIP NEXT OCCURRENCE (e.g., Only THIS coming Friday's event is cancelled, keep future Fridays!)
+        // SKIP NEXT OCCURRENCE
         // POST: api/recurring/skip-next/1
         // =====================
         [HttpPost("skip-next/{id}")]
@@ -393,15 +501,16 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (schedule.Status == "Cancelled" || schedule.Status == "Completed")
                 return BadRequest(new { message = $"Cannot skip an occurrence on a {schedule.Status} schedule." });
 
-            var skippedDate = schedule.NextOccurrenceDate.Date;
-            schedule.NextOccurrenceDate = RecurringBookingProcessor.AdvanceOccurrenceDate(skippedDate, schedule.Frequency);
+            var skippedDateTime = schedule.NextOccurrenceDate;
+            schedule.NextOccurrenceDate = RecurringBookingProcessor.AdvanceOccurrenceDate(skippedDateTime, schedule.Frequency);
             await _context.SaveChangesAsync();
 
             return Ok(new
             {
-                message = $"Skipped {RecurringBookingProcessor.GetDayName(schedule.DayOfWeek)} ({skippedDate:MMM dd, yyyy}). Next automatic booking will be on {schedule.NextOccurrenceDate:MMM dd, yyyy}.",
-                skippedDate = skippedDate.ToString("yyyy-MM-dd"),
-                nextOccurrenceDate = schedule.NextOccurrenceDate.ToString("yyyy-MM-dd")
+                message = $"Skipped {skippedDateTime:MMM dd, yyyy} ({skippedDateTime:HH:mm}). Next automatic booking will be on {schedule.NextOccurrenceDate:MMM dd, yyyy} ({schedule.NextOccurrenceDate:HH:mm}).",
+                skippedDate = skippedDateTime.ToString("yyyy-MM-dd"),
+                nextOccurrenceDate = schedule.NextOccurrenceDate.ToString("yyyy-MM-dd"),
+                nextOccurrenceDateTime = schedule.NextOccurrenceDate.ToString("yyyy-MM-ddTHH:mm:ss")
             });
         }
 

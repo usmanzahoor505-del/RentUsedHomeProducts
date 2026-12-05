@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useNavigate, useParams } from "react-router";
-import { ArrowLeft, Calendar as CalendarIcon, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck, Repeat, Sparkles, Check, Navigation, Star, Package, Users, Send } from "lucide-react-native";
+import { ArrowLeft, Calendar as CalendarIcon, Clock, CreditCard, ChevronDown, Truck, MapPin, ShieldCheck, Repeat, Sparkles, Check, Navigation, Star, Package, Users, Send } from "lucide-react-native";
 import DatePicker from "react-native-date-picker";
 import { format } from "date-fns";
 import { useDateFilter } from "../context/DateFilterContext";
@@ -196,17 +196,31 @@ export default function BookingScreen() {
     }
   };
 
-  // Recurring Booking State (e.g., Every Friday + Multi-Item Function Bundle + Same-Owner Switch)
+  // Recurring Booking State (SameDay / Daily / Weekly / Monthly + Date & Time + Bundle)
   const [isRecurring, setIsRecurring] = useState(false);
-  const [recurringDay, setRecurringDay] = useState(5); // Default: 5 = Friday
-  const [recurringFrequency, setRecurringFrequency] = useState("Weekly"); // Weekly | BiWeekly | Monthly
-  const [totalOccurrences, setTotalOccurrences] = useState(4);
+  const [recurringDay, setRecurringDay] = useState((startDate || new Date()).getDay());
+  const [recurringFrequency, setRecurringFrequency] = useState("Weekly"); // SameDay | Daily | Weekly | Monthly
+  const [recurringDateTime, setRecurringDateTime] = useState(() => {
+    const base = startDate ? new Date(startDate) : new Date();
+    const now = new Date();
+    base.setHours(now.getHours(), now.getMinutes(), 0, 0);
+    return base;
+  });
+  const [openRecurringPicker, setOpenRecurringPicker] = useState(false);
+  const [totalOccurrences, setTotalOccurrences] = useState(4); // 2-12
   const [autoFallbackEnabled, setAutoFallbackEnabled] = useState(true);
   const [bundleName, setBundleName] = useState("");
   const [preferSameOwnerBundle, setPreferSameOwnerBundle] = useState(true);
   const [ownerOtherProducts, setOwnerOtherProducts] = useState([]);
   const [selectedBundleProductIds, setSelectedBundleProductIds] = useState([]);
   const [loadingOwnerItems, setLoadingOwnerItems] = useState(false);
+
+  const FREQUENCY_OPTIONS = [
+    { value: "SameDay", label: "Same Day" },
+    { value: "Daily", label: "Date / Daily" },
+    { value: "Weekly", label: "Weekly" },
+    { value: "Monthly", label: "Monthly" },
+  ];
 
   React.useEffect(() => {
     const ownerId = product?.owner?.userId || product?.userId || product?.ownerId;
@@ -350,23 +364,28 @@ export default function BookingScreen() {
       return;
     }
 
-    // If Recurring Schedule is ON, create Recurring Booking (Single item OR Multi-Item Function Bundle with Same-Owner Switch!)
+    // If Recurring Schedule is ON, create Recurring Booking (SameDay / Daily / Weekly / Monthly + Date & Time + Bundle)
     if (isRecurring) {
       try {
         setIsSubmitting(true);
         const isDelivery = deliveryOption === "CourierDelivery";
         const allBundleIds = [product.productId, ...selectedBundleProductIds];
+        const targetDateObj = recurringFrequency === "SameDay" ? new Date() : recurringDateTime;
+        const formattedFirstOccurrence = `${format(targetDateObj, "yyyy-MM-dd")}T${format(recurringDateTime, "HH:mm:00")}`;
+        const resolvedDayOfWeek =
+          recurringFrequency === "Weekly" ? recurringDay : targetDateObj.getDay();
+
         const recPayload = {
           RenterId: userId,
           ProductId: product.productId,
           ProductIds: allBundleIds,
           BundleName: bundleName.trim() || null,
           PreferSameOwnerBundle: preferSameOwnerBundle,
-          DayOfWeek: recurringDay,
+          DayOfWeek: resolvedDayOfWeek,
           Frequency: recurringFrequency,
           DurationDays: numberOfDays,
-          TotalOccurrences: totalOccurrences,
-          FirstOccurrenceDate: format(startDate, "yyyy-MM-dd"),
+          TotalOccurrences: Math.max(2, Math.min(12, totalOccurrences)),
+          FirstOccurrenceDate: formattedFirstOccurrence,
           DeliveryOption: deliveryOption,
           DeliveryAddress: isDelivery ? deliveryAddress : null,
           DeliveryFee: isDelivery ? 250 : 0,
@@ -375,15 +394,31 @@ export default function BookingScreen() {
         };
         const res = await axios.post(`${API_URL}/recurring`, recPayload);
         const firstOcc = res.data?.firstOccurrence;
+        if (firstOcc && firstOcc.booked === false) {
+          Alert.alert(
+            "Not Available",
+            firstOcc.message || res.data?.message || "This product is not available for the selected date/time."
+          );
+          return;
+        }
+        if (firstOcc && (firstOcc.usedFallback || firstOcc.switchedWholeBundleToSameOwner)) {
+          Alert.alert(
+            "Similar Product Booked!",
+            firstOcc.message || res.data?.message,
+            [
+              {
+                text: "View Recurring Schedules",
+                onPress: () => navigate("/recurring-bookings"),
+              },
+            ]
+          );
+          return;
+        }
         Alert.alert(
-          firstOcc?.switchedWholeBundleToSameOwner
-            ? "✨ Whole Function Bundle Switched!"
-            : firstOcc?.usedFallback
-              ? "✨ Smart Fallback Recurring Booked!"
-              : allBundleIds.length > 1
-                ? `📦 ${allBundleIds.length}-Item Recurring Bundle Started!`
-                : "🔁 Recurring Schedule Started!",
-          res.data?.message || `Recurring booking created for every ${res.data?.dayName}!`,
+          allBundleIds.length > 1
+            ? `${allBundleIds.length}-Item Recurring Bundle Started!`
+            : "Recurring Schedule Started!",
+          firstOcc?.message || res.data?.message || "Recurring booking schedule created!",
           [
             {
               text: "View Recurring Schedules",
@@ -922,48 +957,142 @@ export default function BookingScreen() {
 
           {isRecurring && (
             <View style={styles.recurringBody}>
-              {/* Day of Week Picker */}
-              <Text style={styles.recurringFieldLabel}>Repeat Every:</Text>
-              <View style={styles.dayChipRow}>
-                {DAY_OPTIONS.map((d) => {
-                  const active = recurringDay === d.value;
-                  return (
-                    <TouchableOpacity
-                      key={d.value}
-                      style={[styles.dayChip, active && styles.dayChipActive]}
-                      onPress={() => setRecurringDay(d.value)}
-                    >
-                      <Text style={[styles.dayChipText, active && styles.dayChipTextActive]} numberOfLines={1}>
-                        {d.short}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Frequency Picker */}
+              {/* Frequency Picker: Same Day / Date-Daily / Weekly / Monthly */}
               <Text style={styles.recurringFieldLabel}>Frequency:</Text>
-              <View style={styles.freqChipRow}>
-                {["Weekly", "BiWeekly", "Monthly"].map((freq) => {
-                  const active = recurringFrequency === freq;
+              <View style={styles.freqGrid}>
+                {FREQUENCY_OPTIONS.map((opt) => {
+                  const active = recurringFrequency === opt.value;
                   return (
                     <TouchableOpacity
-                      key={freq}
-                      style={[styles.freqChip, active && styles.freqChipActive]}
-                      onPress={() => setRecurringFrequency(freq)}
+                      key={opt.value}
+                      style={[styles.freqGridChip, active && styles.freqChipActive]}
+                      onPress={() => {
+                        setRecurringFrequency(opt.value);
+                        if (opt.value === "SameDay") {
+                          const now = new Date();
+                          const next = new Date(recurringDateTime);
+                          next.setFullYear(now.getFullYear(), now.getMonth(), now.getDate());
+                          setRecurringDateTime(next);
+                        }
+                      }}
                     >
-                      <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>
-                        {freq === "BiWeekly" ? "Bi-Weekly" : freq}
+                      <Text
+                        style={[styles.freqChipText, active && styles.freqChipTextActive]}
+                        numberOfLines={1}
+                      >
+                        {opt.label}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              {/* Total Occurrences Picker */}
-              <Text style={styles.recurringFieldLabel}>Total Occurrences:</Text>
+              {/* Date & Time Picker */}
+              <Text style={styles.recurringFieldLabel}>
+                {recurringFrequency === "SameDay" ? "Today's Time (HH:mm):" : "Start Date & Time:"}
+              </Text>
+              <TouchableOpacity
+                style={styles.recurringPickerBtn}
+                onPress={() => setOpenRecurringPicker(true)}
+                activeOpacity={0.8}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                  {recurringFrequency === "SameDay" ? (
+                    <Clock size={18} color="#9333EA" style={{ marginRight: 8 }} />
+                  ) : (
+                    <CalendarIcon size={18} color="#9333EA" style={{ marginRight: 8 }} />
+                  )}
+                  <Text style={styles.recurringPickerText} numberOfLines={1}>
+                    {recurringFrequency === "SameDay"
+                      ? `Today • ${format(recurringDateTime, "HH:mm")}`
+                      : `${format(recurringDateTime, "MMM dd, yyyy")} • ${format(recurringDateTime, "HH:mm")}`}
+                  </Text>
+                </View>
+                <ChevronDown size={18} color="#9CA3AF" />
+              </TouchableOpacity>
+
+              <DatePicker
+                modal
+                open={openRecurringPicker}
+                date={recurringDateTime}
+                mode={recurringFrequency === "SameDay" ? "time" : "datetime"}
+                minimumDate={recurringFrequency === "SameDay" ? undefined : new Date()}
+                onConfirm={(picked) => {
+                  setOpenRecurringPicker(false);
+                  setRecurringDateTime(picked);
+                  if (recurringFrequency === "Weekly") {
+                    setRecurringDay(picked.getDay());
+                  }
+                }}
+                onCancel={() => setOpenRecurringPicker(false)}
+              />
+
+              {/* Day of Week Picker (For Weekly) */}
+              {recurringFrequency === "Weekly" && (
+                <>
+                  <Text style={styles.recurringFieldLabel}>Day of Week:</Text>
+                  <View style={styles.dayChipRow}>
+                    {DAY_OPTIONS.map((d) => {
+                      const active = recurringDay === d.value;
+                      return (
+                        <TouchableOpacity
+                          key={d.value}
+                          style={[styles.dayChip, active && styles.dayChipActive]}
+                          onPress={() => setRecurringDay(d.value)}
+                        >
+                          <Text style={[styles.dayChipText, active && styles.dayChipTextActive]} numberOfLines={1}>
+                            {d.short}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
+              {/* Rental Duration & Total Occurrences (2–12) */}
+              <View style={styles.stepperSplitRow}>
+                <View style={styles.stepperCard}>
+                  <Text style={styles.stepperLabel}>Duration (Days)</Text>
+                  <View style={styles.stepperControls}>
+                    <TouchableOpacity
+                      style={styles.stepperBtn}
+                      onPress={() => handleDateUpdate(startDate, Math.max(1, numberOfDays - 1))}
+                    >
+                      <Text style={styles.stepperBtnText}>−</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.stepperValue}>{numberOfDays}</Text>
+                    <TouchableOpacity
+                      style={styles.stepperBtn}
+                      onPress={() => handleDateUpdate(startDate, Math.min(30, numberOfDays + 1))}
+                    >
+                      <Text style={styles.stepperBtnText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={styles.stepperCard}>
+                  <Text style={styles.stepperLabel}>Occurrences (2–12)</Text>
+                  <View style={styles.stepperControls}>
+                    <TouchableOpacity
+                      style={styles.stepperBtn}
+                      onPress={() => setTotalOccurrences((c) => Math.max(2, c - 1))}
+                    >
+                      <Text style={styles.stepperBtnText}>−</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.stepperValue}>{totalOccurrences}x</Text>
+                    <TouchableOpacity
+                      style={styles.stepperBtn}
+                      onPress={() => setTotalOccurrences((c) => Math.min(12, c + 1))}
+                    >
+                      <Text style={styles.stepperBtnText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+
               <View style={styles.freqChipRow}>
-                {[2, 4, 6, 8].map((cnt) => {
+                {[2, 4, 6, 8, 12].map((cnt) => {
                   const active = totalOccurrences === cnt;
                   return (
                     <TouchableOpacity
@@ -1546,6 +1675,86 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     marginBottom: 8,
+  },
+  freqGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 10,
+  },
+  freqGridChip: {
+    width: "48%",
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: "#F3F4F6",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  recurringPickerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 48,
+    marginBottom: 10,
+  },
+  recurringPickerText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#111827",
+  },
+  stepperSplitRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  stepperCard: {
+    flex: 1,
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    padding: 10,
+    alignItems: "center",
+  },
+  stepperLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#4B5563",
+    marginBottom: 8,
+  },
+  stepperControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+  },
+  stepperBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: "#F3E8FF",
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  stepperBtnText: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#7C3AED",
+  },
+  stepperValue: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#111827",
   },
   freqChip: {
     flex: 1,

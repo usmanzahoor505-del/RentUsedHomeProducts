@@ -9,6 +9,9 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Modal,
+  ScrollView,
+  Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate } from "react-router";
@@ -20,22 +23,57 @@ import {
   Star,
   User,
   ChevronRight,
+  ChevronDown,
   Truck,
   XCircle,
   MapPin,
+  Repeat,
+  Calendar,
+  Sparkles,
+  X,
 } from "lucide-react-native";
+import DatePicker from "react-native-date-picker";
+import { format } from "date-fns";
 import { emptyRentalsMessage } from "../data/products";
 
 import axios from "axios";
 import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 import { useUser } from "../context/UserContext";
 
+const RECURRING_FREQ_OPTIONS = [
+  { value: "SameDay", label: "Same Day" },
+  { value: "Daily", label: "Date / Daily" },
+  { value: "Weekly", label: "Weekly" },
+  { value: "Monthly", label: "Monthly" },
+];
+
+const RECURRING_DAY_OPTIONS = [
+  { value: 0, short: "Sun" },
+  { value: 1, short: "Mon" },
+  { value: 2, short: "Tue" },
+  { value: 3, short: "Wed" },
+  { value: 4, short: "Thu" },
+  { value: 5, short: "Fri" },
+  { value: 6, short: "Sat" },
+];
+
 export default function MyRentalsScreen() {
   const navigate = useNavigate();
-  const { userId } = useUser();
+  const { userId, userCity } = useUser();
   const [rentals, setRentals] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Set as Recurring Modal State (for Completed rentals where recurringId == null)
+  const [recurringModalRental, setRecurringModalRental] = useState(null);
+  const [recFrequency, setRecFrequency] = useState("Weekly");
+  const [recDateTime, setRecDateTime] = useState(new Date());
+  const [recDayOfWeek, setRecDayOfWeek] = useState(new Date().getDay());
+  const [recDuration, setRecDuration] = useState(1);
+  const [recOccurrences, setRecOccurrences] = useState(4);
+  const [recAutoFallback, setRecAutoFallback] = useState(true);
+  const [openRecDatePicker, setOpenRecDatePicker] = useState(false);
+  const [submittingRec, setSubmittingRec] = useState(false);
 
   useEffect(() => {
     if (userId) {
@@ -68,6 +106,7 @@ export default function MyRentalsScreen() {
 
         return {
           id: item.rentalId,
+          productId: item.product?.productId || null,
           productImage: imgUrl,
           productName: item.product?.title || "Product",
           owner: item.owner || { userId: 0, username: "Owner" },
@@ -77,6 +116,7 @@ export default function MyRentalsScreen() {
           numberOfDays: diffDays,
           totalAmount: item.totalAmount || 0,
           status: (item.status || "pending").toLowerCase(),
+          recurringId: item.recurringId ?? null,
           deliveryOption: item.deliveryOption || "SelfPickup",
           deliveryFee: item.deliveryFee || 0,
           deliveryId: item.deliveryId || null,
@@ -141,6 +181,88 @@ export default function MyRentalsScreen() {
         },
       ]
     );
+  };
+
+  const openSetAsRecurringModal = (rental) => {
+    const now = new Date();
+    setRecFrequency("Weekly");
+    setRecDateTime(now);
+    setRecDayOfWeek(now.getDay());
+    setRecDuration(Math.max(1, rental.numberOfDays || 1));
+    setRecOccurrences(4);
+    setRecAutoFallback(true);
+    setRecurringModalRental(rental);
+  };
+
+  const handleSubmitRecurringFromRental = async () => {
+    if (!recurringModalRental || !recurringModalRental.productId || !userId) return;
+    try {
+      setSubmittingRec(true);
+      const targetDateObj = recFrequency === "SameDay" ? new Date() : recDateTime;
+      const formattedFirstOccurrence = `${format(targetDateObj, "yyyy-MM-dd")}T${format(recDateTime, "HH:mm:00")}`;
+      const resolvedDow = recFrequency === "Weekly" ? recDayOfWeek : targetDateObj.getDay();
+      const isDelivery = recurringModalRental.deliveryOption === "CourierDelivery";
+
+      const res = await axios.post(`${API_URL}/recurring`, {
+        RenterId: userId,
+        ProductId: recurringModalRental.productId,
+        DayOfWeek: resolvedDow,
+        Frequency: recFrequency,
+        DurationDays: recDuration,
+        TotalOccurrences: Math.max(2, Math.min(12, recOccurrences)),
+        FirstOccurrenceDate: formattedFirstOccurrence,
+        DeliveryOption: isDelivery ? "CourierDelivery" : "SelfPickup",
+        DeliveryAddress: isDelivery ? `${userCity || "Rawalpindi"}, Pakistan` : null,
+        DeliveryFee: isDelivery ? (recurringModalRental.deliveryFee || 250) : 0,
+        AutoFallbackEnabled: recAutoFallback,
+        ProcessFirstImmediately: true,
+      });
+
+      const firstOcc = res.data?.firstOccurrence;
+      setRecurringModalRental(null);
+
+      if (firstOcc && firstOcc.booked === false) {
+        Alert.alert(
+          "Not Available",
+          firstOcc.message || res.data?.message || "This product is not available for the selected date/time."
+        );
+        return;
+      }
+
+      if (firstOcc && (firstOcc.usedFallback || firstOcc.switchedWholeBundleToSameOwner)) {
+        Alert.alert(
+          "Similar Product Booked!",
+          firstOcc.message || res.data?.message,
+          [
+            {
+              text: "View Recurring Schedules",
+              onPress: () => navigate("/recurring-bookings"),
+            },
+          ]
+        );
+        fetchRentals(false);
+        return;
+      }
+
+      Alert.alert(
+        "Recurring Schedule Started!",
+        firstOcc?.message || res.data?.message || "Recurring booking created successfully!",
+        [
+          {
+            text: "View Recurring Schedules",
+            onPress: () => navigate("/recurring-bookings"),
+          },
+        ]
+      );
+      fetchRentals(false);
+    } catch (error) {
+      Alert.alert(
+        "Recurring Failed",
+        error.response?.data?.message || "Could not create recurring schedule."
+      );
+    } finally {
+      setSubmittingRec(false);
+    }
   };
 
   const renderRental = ({ item }) => {
@@ -364,23 +486,41 @@ export default function MyRentalsScreen() {
                 </TouchableOpacity>
               )
             ) : item.status === "completed" ? (
-              item.productRating > 0 ? (
-                <View style={styles.completedAction}>
-                  <CheckCircle size={15} color="#16A34A" style={{ marginRight: 6 }} />
-                  <Text style={styles.completedText}>Completed & Rated</Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  style={styles.activeAction}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    navigate("/customer-rate-return/" + item.id);
-                  }}
-                >
-                  <Text style={styles.activeActionText}>Rate Owner & Product</Text>
-                  <Star size={16} color="#9333EA" fill="#9333EA" />
-                </TouchableOpacity>
-              )
+              <View style={{ gap: 8 }}>
+                {item.productRating > 0 ? (
+                  <View style={styles.completedAction}>
+                    <CheckCircle size={15} color="#16A34A" style={{ marginRight: 6 }} />
+                    <Text style={styles.completedText}>Completed & Rated</Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.activeAction}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      navigate("/customer-rate-return/" + item.id);
+                    }}
+                  >
+                    <Text style={styles.activeActionText}>Rate Owner & Product</Text>
+                    <Star size={16} color="#9333EA" fill="#9333EA" />
+                  </TouchableOpacity>
+                )}
+
+                {item.recurringId == null && item.productId && (
+                  <TouchableOpacity
+                    style={styles.setRecurringBtn}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      openSetAsRecurringModal(item);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Repeat size={15} color="#7C3AED" style={{ marginRight: 8 }} />
+                    <Text style={styles.setRecurringBtnText}>
+                      Set as Recurring (Same Day / Date-Daily / Weekly / Monthly)
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             ) : item.status === "awaiting_return" ? (
               <View style={styles.pendingAction}>
                 <Clock size={15} color="#CA8A04" style={{ marginRight: 6 }} />
@@ -456,6 +596,202 @@ export default function MyRentalsScreen() {
           }
         />
       )}
+      {/* Set as Recurring Modal for Completed Rentals */}
+      <Modal
+        visible={!!recurringModalRental}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setRecurringModalRental(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, marginRight: 10 }}>
+                <Text style={styles.modalTitle}>Set as Recurring</Text>
+                <Text style={styles.modalSub} numberOfLines={1}>
+                  {recurringModalRental?.productName || "Product"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.modalCloseBtn}
+                onPress={() => setRecurringModalRental(null)}
+              >
+                <X size={20} color="#374151" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Frequency */}
+              <Text style={styles.modalLabel}>Frequency:</Text>
+              <View style={styles.modalFreqGrid}>
+                {RECURRING_FREQ_OPTIONS.map((opt) => {
+                  const active = recFrequency === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[styles.modalFreqChip, active && styles.modalFreqChipActive]}
+                      onPress={() => {
+                        setRecFrequency(opt.value);
+                        if (opt.value === "SameDay") {
+                          const now = new Date();
+                          const next = new Date(recDateTime);
+                          next.setFullYear(now.getFullYear(), now.getMonth(), now.getDate());
+                          setRecDateTime(next);
+                        }
+                      }}
+                    >
+                      <Text
+                        style={[styles.modalFreqText, active && styles.modalFreqTextActive]}
+                        numberOfLines={1}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Date & Time Picker */}
+              <Text style={styles.modalLabel}>
+                {recFrequency === "SameDay" ? "Today's Time (HH:mm):" : "Start Date & Time:"}
+              </Text>
+              <TouchableOpacity
+                style={styles.modalPickerBtn}
+                onPress={() => setOpenRecDatePicker(true)}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+                  {recFrequency === "SameDay" ? (
+                    <Clock size={17} color="#9333EA" style={{ marginRight: 8 }} />
+                  ) : (
+                    <Calendar size={17} color="#9333EA" style={{ marginRight: 8 }} />
+                  )}
+                  <Text style={styles.modalPickerText} numberOfLines={1}>
+                    {recFrequency === "SameDay"
+                      ? `Today • ${format(recDateTime, "HH:mm")}`
+                      : `${format(recDateTime, "MMM dd, yyyy")} • ${format(recDateTime, "HH:mm")}`}
+                  </Text>
+                </View>
+                <ChevronDown size={17} color="#9CA3AF" />
+              </TouchableOpacity>
+
+              <DatePicker
+                modal
+                open={openRecDatePicker}
+                date={recDateTime}
+                mode={recFrequency === "SameDay" ? "time" : "datetime"}
+                minimumDate={recFrequency === "SameDay" ? undefined : new Date()}
+                onConfirm={(picked) => {
+                  setOpenRecDatePicker(false);
+                  setRecDateTime(picked);
+                  if (recFrequency === "Weekly") setRecDayOfWeek(picked.getDay());
+                }}
+                onCancel={() => setOpenRecDatePicker(false)}
+              />
+
+              {/* Day of Week (Weekly only) */}
+              {recFrequency === "Weekly" && (
+                <>
+                  <Text style={styles.modalLabel}>Day of Week:</Text>
+                  <View style={styles.modalDayRow}>
+                    {RECURRING_DAY_OPTIONS.map((d) => {
+                      const active = recDayOfWeek === d.value;
+                      return (
+                        <TouchableOpacity
+                          key={d.value}
+                          style={[styles.modalDayChip, active && styles.modalDayChipActive]}
+                          onPress={() => setRecDayOfWeek(d.value)}
+                        >
+                          <Text
+                            style={[styles.modalDayText, active && styles.modalDayTextActive]}
+                            numberOfLines={1}
+                          >
+                            {d.short}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
+              {/* Duration & Occurrences Steppers */}
+              <View style={styles.modalStepperRow}>
+                <View style={styles.modalStepperBox}>
+                  <Text style={styles.modalStepperLabel}>Duration (Days)</Text>
+                  <View style={styles.modalStepperCtrl}>
+                    <TouchableOpacity
+                      style={styles.modalStepBtn}
+                      onPress={() => setRecDuration((v) => Math.max(1, v - 1))}
+                    >
+                      <Text style={styles.modalStepBtnTxt}>−</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.modalStepVal}>{recDuration}</Text>
+                    <TouchableOpacity
+                      style={styles.modalStepBtn}
+                      onPress={() => setRecDuration((v) => Math.min(30, v + 1))}
+                    >
+                      <Text style={styles.modalStepBtnTxt}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={styles.modalStepperBox}>
+                  <Text style={styles.modalStepperLabel}>Occurrences (2–12)</Text>
+                  <View style={styles.modalStepperCtrl}>
+                    <TouchableOpacity
+                      style={styles.modalStepBtn}
+                      onPress={() => setRecOccurrences((v) => Math.max(2, v - 1))}
+                    >
+                      <Text style={styles.modalStepBtnTxt}>−</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.modalStepVal}>{recOccurrences}x</Text>
+                    <TouchableOpacity
+                      style={styles.modalStepBtn}
+                      onPress={() => setRecOccurrences((v) => Math.min(12, v + 1))}
+                    >
+                      <Text style={styles.modalStepBtnTxt}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+
+              {/* Smart Auto-Fallback */}
+              <View style={styles.modalFallbackRow}>
+                <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
+                  <Sparkles size={16} color="#7C3AED" style={{ marginRight: 8 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.modalFallbackTitle}>Smart Auto-Fallback</Text>
+                    <Text style={styles.modalFallbackDesc}>
+                      Auto-book the best-rated similar item if this product is unavailable.
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={recAutoFallback}
+                  onValueChange={setRecAutoFallback}
+                  trackColor={{ false: "#D1D5DB", true: "#A7F3D0" }}
+                  thumbColor={recAutoFallback ? "#059669" : "#F9FAFB"}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[styles.modalSubmitBtn, submittingRec && { opacity: 0.65 }]}
+                onPress={handleSubmitRecurringFromRental}
+                disabled={submittingRec}
+              >
+                {submittingRec ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Repeat size={17} color="#FFFFFF" style={{ marginRight: 8 }} />
+                    <Text style={styles.modalSubmitText}>Confirm Recurring Schedule</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -729,4 +1065,155 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   browseBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  setRecurringBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FAF5FF",
+    borderWidth: 1.5,
+    borderColor: "#D8B4FE",
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 12,
+  },
+  setRecurringBtnText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#7C3AED",
+    lineHeight: 17,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(17, 24, 39, 0.55)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    maxHeight: "88%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 14,
+  },
+  modalTitle: { fontSize: 18, fontWeight: "800", color: "#111827" },
+  modalSub: { fontSize: 13, color: "#6B7280", marginTop: 2 },
+  modalCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#F3F4F6",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#374151",
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  modalFreqGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 6,
+  },
+  modalFreqChip: {
+    width: "48%",
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    alignItems: "center",
+  },
+  modalFreqChipActive: {
+    backgroundColor: "#F3E8FF",
+    borderColor: "#9333EA",
+  },
+  modalFreqText: { fontSize: 12, fontWeight: "700", color: "#4B5563" },
+  modalFreqTextActive: { color: "#7C3AED" },
+  modalPickerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 48,
+    marginBottom: 6,
+  },
+  modalPickerText: { fontSize: 13, fontWeight: "700", color: "#111827" },
+  modalDayRow: { flexDirection: "row", gap: 4, marginBottom: 8 },
+  modalDayChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    alignItems: "center",
+  },
+  modalDayChipActive: { backgroundColor: "#9333EA", borderColor: "#9333EA" },
+  modalDayText: { fontSize: 11, fontWeight: "700", color: "#374151" },
+  modalDayTextActive: { color: "#FFFFFF" },
+  modalStepperRow: { flexDirection: "row", gap: 10, marginTop: 6, marginBottom: 10 },
+  modalStepperBox: {
+    flex: 1,
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 12,
+    padding: 10,
+    alignItems: "center",
+  },
+  modalStepperLabel: { fontSize: 11, fontWeight: "700", color: "#4B5563", marginBottom: 8 },
+  modalStepperCtrl: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+  },
+  modalStepBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: "#F3E8FF",
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalStepBtnTxt: { fontSize: 16, fontWeight: "800", color: "#7C3AED" },
+  modalStepVal: { fontSize: 15, fontWeight: "800", color: "#111827" },
+  modalFallbackRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FAF5FF",
+    borderWidth: 1,
+    borderColor: "#E9D5FF",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  modalFallbackTitle: { fontSize: 12, fontWeight: "800", color: "#581C87" },
+  modalFallbackDesc: { fontSize: 11, color: "#6B21A8", marginTop: 2 },
+  modalSubmitBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#9333EA",
+    height: 50,
+    borderRadius: 14,
+    marginBottom: 10,
+  },
+  modalSubmitText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
 });

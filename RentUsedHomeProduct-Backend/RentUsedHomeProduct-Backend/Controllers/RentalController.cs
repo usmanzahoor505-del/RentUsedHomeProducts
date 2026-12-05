@@ -100,6 +100,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     r.EndDate,
                     r.TotalAmount,
                     r.Status,
+                    r.RecurringId,
                     r.DeliveryOption,
                     r.DeliveryFee,
                     Delivery = r.Delivery != null ? new
@@ -170,6 +171,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     r.EndDate,
                     r.TotalAmount,
                     r.Status,
+                    r.RecurringId,
                     r.DeliveryOption,
                     r.DeliveryFee,
                     DeliveryId = _context.Deliveries

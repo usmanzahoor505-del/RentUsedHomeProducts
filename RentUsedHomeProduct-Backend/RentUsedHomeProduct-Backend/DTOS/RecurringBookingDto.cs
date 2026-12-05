@@ -11,7 +11,7 @@ namespace RentUsedHomeProduct_Backend.DTOs
         public bool PreferSameOwnerBundle { get; set; } = true;
         // 0 = Sunday, 1 = Monday, ..., 5 = Friday, 6 = Saturday
         public int DayOfWeek { get; set; } = 5;
-        public string Frequency { get; set; } = "Weekly"; // Weekly, BiWeekly, Monthly
+        public string Frequency { get; set; } = "Weekly"; // SameDay, Daily, Weekly, BiWeekly, Monthly
         public int DurationDays { get; set; } = 1;
         public int TotalOccurrences { get; set; } = 4;
         public DateTime? FirstOccurrenceDate { get; set; }
@@ -26,6 +26,13 @@ namespace RentUsedHomeProduct_Backend.DTOs
     {
         public string Status { get; set; } = "Active"; // Active, Paused, Cancelled
         public bool? CancelUpcomingPending { get; set; } = true;
+    }
+
+    public class UpdateRecurringFrequencyDto
+    {
+        public string Frequency { get; set; } = "Weekly"; // SameDay, Daily, Weekly, Monthly
+        public int? DayOfWeek { get; set; }
+        public DateTime? NextOccurrenceDate { get; set; }
     }
 
     public class CancelRecurringDto

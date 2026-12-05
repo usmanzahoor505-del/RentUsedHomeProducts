@@ -46,27 +46,57 @@ namespace RentUsedHomeProduct_Backend.Services
         public static string GetDayName(int dayOfWeek) =>
             (dayOfWeek >= 0 && dayOfWeek <= 6) ? DayNames[dayOfWeek] : "Friday";
 
-        /// <summary>
-        /// Calculates the next date >= fromDate matching targetDayOfWeek (0=Sun..6=Sat).
-        /// </summary>
-        public static DateTime CalculateNextDateForDayOfWeek(DateTime fromDate, int targetDayOfWeek)
-        {
-            var baseDate = fromDate.Date;
-            int currentDow = (int)baseDate.DayOfWeek;
-            int daysToAdd = ((targetDayOfWeek - currentDow) + 7) % 7;
-            return baseDate.AddDays(daysToAdd);
-        }
-
-        /// <summary>
-        /// Advances an occurrence date according to Weekly / BiWeekly / Monthly frequency.
-        /// </summary>
-        public static DateTime AdvanceOccurrenceDate(DateTime current, string frequency)
+        public static string NormalizeFrequency(string? frequency)
         {
             return (frequency ?? "Weekly").Trim().ToLowerInvariant() switch
             {
-                "biweekly" => current.Date.AddDays(14),
-                "monthly" => current.Date.AddMonths(1),
-                _ => current.Date.AddDays(7),
+                "sameday" or "same_day" or "same day" => "SameDay",
+                "daily" or "date" or "date/daily" or "date / daily" => "Daily",
+                "biweekly" or "bi-weekly" => "BiWeekly",
+                "monthly" => "Monthly",
+                _ => "Weekly"
+            };
+        }
+
+        public static string FormatFrequencyLabel(string? frequency, int dayOfWeek, DateTime nextOccurrence)
+        {
+            var freq = NormalizeFrequency(frequency);
+            var timeText = nextOccurrence.ToString("HH:mm");
+            return freq switch
+            {
+                "SameDay" => $"Same Day • Today at {timeText}",
+                "Daily" => $"Date / Daily • {timeText}",
+                "Monthly" => $"Monthly • Day {nextOccurrence.Day} at {timeText}",
+                "BiWeekly" => $"Bi-Weekly • Every {GetDayName(dayOfWeek)} at {timeText}",
+                _ => $"Weekly • Every {GetDayName(dayOfWeek)} at {timeText}"
+            };
+        }
+
+        /// <summary>
+        /// Calculates the next date >= fromDate matching targetDayOfWeek (0=Sun..6=Sat), preserving time-of-day.
+        /// </summary>
+        public static DateTime CalculateNextDateForDayOfWeek(DateTime fromDate, int targetDayOfWeek)
+        {
+            var timeOfDay = fromDate.TimeOfDay;
+            var baseDate = fromDate.Date;
+            int currentDow = (int)baseDate.DayOfWeek;
+            int daysToAdd = ((targetDayOfWeek - currentDow) + 7) % 7;
+            return baseDate.AddDays(daysToAdd).Add(timeOfDay);
+        }
+
+        /// <summary>
+        /// Advances an occurrence date according to SameDay / Daily / Weekly / BiWeekly / Monthly frequency, preserving TimeOfDay.
+        /// </summary>
+        public static DateTime AdvanceOccurrenceDate(DateTime current, string frequency)
+        {
+            var timeOfDay = current.TimeOfDay;
+            return NormalizeFrequency(frequency) switch
+            {
+                "SameDay" => current.Date.AddDays(1).Add(timeOfDay),
+                "Daily" => current.Date.AddDays(1).Add(timeOfDay),
+                "BiWeekly" => current.Date.AddDays(14).Add(timeOfDay),
+                "Monthly" => current.Date.AddMonths(1).Add(timeOfDay),
+                _ => current.Date.AddDays(7).Add(timeOfDay),
             };
         }
 
@@ -223,7 +253,10 @@ namespace RentUsedHomeProduct_Backend.Services
             AppDbContext context,
             RecurringBooking schedule)
         {
-            var occStart = schedule.NextOccurrenceDate.Date;
+            var occDateTime = schedule.NextOccurrenceDate;
+            var occStart = occDateTime.Date;
+            var occTimeStr = occDateTime.ToString("HH:mm");
+            var occDateStr = occStart.ToString("yyyy-MM-dd");
             var duration = Math.Max(1, schedule.DurationDays);
             var occEnd = occStart.AddDays(duration - 1); // Inclusive day count!
 
@@ -476,24 +509,19 @@ namespace RentUsedHomeProduct_Backend.Services
                 }
             }
 
-            // Advance schedule pointers
-            schedule.CompletedOccurrences += 1;
-            int currentOccNum = schedule.CompletedOccurrences;
-            schedule.NextOccurrenceDate = AdvanceOccurrenceDate(occStart, schedule.Frequency);
-            if (schedule.CompletedOccurrences >= schedule.TotalOccurrences)
-            {
-                schedule.Status = "Completed";
-            }
-
-            // STEP 3: If nothing could be booked
+            // STEP 3: If nothing could be booked (keep CompletedOccurrences unchanged so unavailable slots are not counted as booked)
             if (chosenPairs.Count == 0)
             {
+                var notAvailMsg = schedule.AutoFallbackEnabled
+                    ? $"'{bundleLabel}' is not available for {occDateStr} ({occTimeStr}), and no similar product is available either."
+                    : $"'{bundleLabel}' is not available for {occDateStr} ({occTimeStr}), and Smart Auto-Fallback is disabled.";
+
                 context.Notifications.Add(new Notification
                 {
                     UserId = schedule.RenterId,
                     ProductId = requiredProducts[0].ProductId,
                     Title = "Recurring Slot Unavailable",
-                    Message = $"Your recurring booking for '{bundleLabel}' on {occStart:MMM dd}–{occEnd:MMM dd} could not be booked because neither the original item(s) nor similar replacements were available.",
+                    Message = notAvailMsg,
                     Type = "Recurring",
                     IsRead = false,
                     CreatedAt = DateTime.Now
@@ -509,10 +537,19 @@ namespace RentUsedHomeProduct_Backend.Services
                     SwitchedWholeBundleToSameOwner = false,
                     BookedItemsCount = 0,
                     TotalRequestedItemsCount = requiredProducts.Count,
-                    StartDate = occStart,
+                    StartDate = occDateTime,
                     EndDate = occEnd,
-                    Message = $"No available item(s) found for '{bundleLabel}' on {occStart:MMM dd}–{occEnd:MMM dd}."
+                    Message = notAvailMsg
                 };
+            }
+
+            // Advance schedule pointers only when at least one item was booked
+            schedule.CompletedOccurrences += 1;
+            int currentOccNum = schedule.CompletedOccurrences;
+            schedule.NextOccurrenceDate = AdvanceOccurrenceDate(occDateTime, schedule.Frequency);
+            if (schedule.CompletedOccurrences >= schedule.TotalOccurrences)
+            {
+                schedule.Status = "Completed";
             }
 
             // STEP 4: Create Pending Rental requests for all chosen items!
@@ -520,7 +557,6 @@ namespace RentUsedHomeProduct_Backend.Services
             var baseDeliveryFee = isDelivery ? (schedule.DeliveryFee > 0 ? schedule.DeliveryFee : 250m) : 0m;
             var chargedDeliveryOwners = new HashSet<int>();
             var bookedSummaries = new List<RecurringBookedItemSummary>();
-            var rand = new Random();
 
             foreach (var pair in chosenPairs)
             {
@@ -565,8 +601,6 @@ namespace RentUsedHomeProduct_Backend.Services
                         DropoffLatitude = renter?.CurrentLatitude,
                         DropoffLongitude = renter?.CurrentLongitude,
                         DeliveryFee = itemDeliveryFee,
-                        PickupOtp = rand.Next(1000, 9999).ToString(),
-                        DropoffOtp = rand.Next(1000, 9999).ToString(),
                         CreatedAt = DateTime.UtcNow
                     });
                 }

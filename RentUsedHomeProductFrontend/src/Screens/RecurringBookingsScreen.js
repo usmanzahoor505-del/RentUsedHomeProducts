@@ -32,6 +32,13 @@ import axios from "axios";
 import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 import { useUser } from "../context/UserContext";
 
+const FREQ_SWITCH_OPTIONS = [
+  { value: "SameDay", label: "Same Day" },
+  { value: "Daily", label: "Daily" },
+  { value: "Weekly", label: "Weekly" },
+  { value: "Monthly", label: "Monthly" },
+];
+
 export default function RecurringBookingsScreen() {
   const navigate = useNavigate();
   const { userId, isLoggedIn } = useUser();
@@ -62,6 +69,22 @@ export default function RecurringBookingsScreen() {
     }
   };
 
+  const handleChangeFrequency = async (schedule, newFreq) => {
+    if ((schedule.frequency || "").toLowerCase() === newFreq.toLowerCase()) return;
+    try {
+      setBusyId(schedule.recurringId);
+      const res = await axios.put(`${API_URL}/recurring/frequency/${schedule.recurringId}`, {
+        frequency: newFreq,
+      });
+      Alert.alert("Frequency Updated", res.data?.message || `Frequency changed to ${newFreq}.`);
+      fetchSchedules();
+    } catch (error) {
+      Alert.alert("Error", error.response?.data?.message || "Could not update frequency.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleTriggerNext = async (schedule) => {
     try {
       setBusyId(schedule.recurringId);
@@ -69,15 +92,13 @@ export default function RecurringBookingsScreen() {
       const occ = res.data?.occurrence;
       if (occ?.booked) {
         Alert.alert(
-          occ.switchedWholeBundleToSameOwner
-            ? "✨ Whole Function Bundle Switched!"
-            : occ.usedFallback
-              ? "✨ Smart Auto-Fallback Booked!"
-              : "✅ Recurring Request Sent!",
+          occ.switchedWholeBundleToSameOwner || occ.usedFallback
+            ? "Similar Product Booked!"
+            : "Recurring Request Sent!",
           occ.message
         );
       } else {
-        Alert.alert("Unavailable", occ?.message || "No item available for this occurrence.");
+        Alert.alert("Not Available", occ?.message || "No item available for this occurrence.");
       }
       fetchSchedules();
     } catch (error) {
@@ -89,8 +110,8 @@ export default function RecurringBookingsScreen() {
 
   const handleSkipNext = (schedule) => {
     Alert.alert(
-      `Skip Next ${schedule.dayName}?`,
-      `If only your ${schedule.nextOccurrenceDate} event is cancelled, skip this ${schedule.dayName} and keep future ${schedule.dayName}s running.`,
+      "Skip Next Occurrence?",
+      `Skip the upcoming booking on ${schedule.nextOccurrenceDate}${schedule.scheduledTime ? ` (${schedule.scheduledTime})` : ""} and keep future bookings running?`,
       [
         { text: "Back", style: "cancel" },
         {
@@ -113,10 +134,10 @@ export default function RecurringBookingsScreen() {
   };
 
   const handleChangeStatus = (schedule, newStatus) => {
-    const title = newStatus === "Cancelled" ? "Stop Recurring Process" : `${newStatus} Schedule`;
+    const title = newStatus === "Cancelled" ? "Turn Off / Stop Recurring" : `${newStatus} Schedule`;
     const msg =
       newStatus === "Cancelled"
-        ? `Stop all future automatic ${schedule.dayName} bookings AND cancel any upcoming pending requests for this schedule?`
+        ? "Stop all future automatic bookings AND cancel any upcoming pending requests for this schedule?"
         : `Set this recurring schedule to ${newStatus}?`;
 
     Alert.alert(title, msg, [
@@ -196,15 +217,18 @@ export default function RecurringBookingsScreen() {
 
             <View style={styles.freqRow}>
               <Repeat size={13} color="#9333EA" style={{ marginRight: 5 }} />
-              <Text style={styles.freqText}>
-                Every {item.dayName} • {item.frequency} • {item.durationDays}{" "}
+              <Text style={styles.freqText} numberOfLines={2}>
+                {item.frequencyLabel || `${item.frequency} • ${item.dayName}`} • {item.durationDays}{" "}
                 {item.durationDays === 1 ? "day" : "days"}
               </Text>
             </View>
 
             <Text style={styles.metaText}>
               Progress: {item.completedOccurrences}/{item.totalOccurrences} booked • Next:{" "}
-              <Text style={{ fontWeight: "700", color: "#111827" }}>{item.nextOccurrenceDate}</Text>
+              <Text style={{ fontWeight: "700", color: "#111827" }}>
+                {item.nextOccurrenceDate}
+                {item.scheduledTime ? ` (${item.scheduledTime})` : ""}
+              </Text>
             </Text>
 
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
@@ -247,58 +271,89 @@ export default function RecurringBookingsScreen() {
           </View>
         )}
 
-        {/* Action Controls */}
+        {/* Action Controls (Change Frequency + Book Next + Skip + Pause/Resume + Turn Off/Stop) */}
         {(isActive || isPaused) && (
-          <View style={styles.controlsRow}>
-            {canTrigger && (
-              <TouchableOpacity
-                style={styles.triggerBtn}
-                onPress={() => handleTriggerNext(item)}
-                disabled={isBusy}
-              >
-                {isBusy ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Play size={13} color="#FFFFFF" style={{ marginRight: 5 }} />
-                    <Text style={styles.triggerBtnText} numberOfLines={1}>Book Next {item.dayName}</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            )}
+          <View style={styles.controlsWrap}>
+            <View style={styles.freqSwitchBar}>
+              <Text style={styles.freqSwitchLabel}>Frequency:</Text>
+              <View style={styles.freqSwitchRow}>
+                {FREQ_SWITCH_OPTIONS.map((opt) => {
+                  const isCurrent = (item.frequency || "").toLowerCase() === opt.value.toLowerCase();
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[styles.freqSwitchChip, isCurrent && styles.freqSwitchChipActive]}
+                      onPress={() => handleChangeFrequency(item, opt.value)}
+                      disabled={isBusy || isCurrent}
+                    >
+                      <Text
+                        style={[
+                          styles.freqSwitchChipText,
+                          isCurrent && styles.freqSwitchChipTextActive,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
 
-            {canTrigger && (
-              <TouchableOpacity
-                style={styles.skipIconBtn}
-                onPress={() => handleSkipNext(item)}
-                disabled={isBusy}
-              >
-                <SkipForward size={14} color="#6D28D9" />
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              style={styles.pauseBtn}
-              onPress={() => handleChangeStatus(item, isActive ? "Paused" : "Active")}
-              disabled={isBusy}
-            >
-              {isActive ? (
-                <Pause size={14} color="#B45309" style={{ marginRight: 4 }} />
-              ) : (
-                <Play size={14} color="#15803D" style={{ marginRight: 4 }} />
+            <View style={styles.controlsRow}>
+              {canTrigger && (
+                <TouchableOpacity
+                  style={styles.triggerBtn}
+                  onPress={() => handleTriggerNext(item)}
+                  disabled={isBusy}
+                >
+                  {isBusy ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Play size={13} color="#FFFFFF" style={{ marginRight: 5 }} />
+                      <Text style={styles.triggerBtnText} numberOfLines={1}>Book Next</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
               )}
-              <Text style={[styles.pauseBtnText, { color: isActive ? "#B45309" : "#15803D" }]}>
-                {isActive ? "Pause" : "Resume"}
-              </Text>
-            </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.cancelBtn}
-              onPress={() => handleChangeStatus(item, "Cancelled")}
-              disabled={isBusy}
-            >
-              <XCircle size={14} color="#DC2626" />
-            </TouchableOpacity>
+              {canTrigger && (
+                <TouchableOpacity
+                  style={styles.skipBtn}
+                  onPress={() => handleSkipNext(item)}
+                  disabled={isBusy}
+                >
+                  <SkipForward size={13} color="#6D28D9" style={{ marginRight: 4 }} />
+                  <Text style={styles.skipBtnText} numberOfLines={1}>Skip</Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                style={styles.pauseBtn}
+                onPress={() => handleChangeStatus(item, isActive ? "Paused" : "Active")}
+                disabled={isBusy}
+              >
+                {isActive ? (
+                  <Pause size={13} color="#B45309" style={{ marginRight: 4 }} />
+                ) : (
+                  <Play size={13} color="#15803D" style={{ marginRight: 4 }} />
+                )}
+                <Text style={[styles.pauseBtnText, { color: isActive ? "#B45309" : "#15803D" }]}>
+                  {isActive ? "Pause" : "Resume"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => handleChangeStatus(item, "Cancelled")}
+                disabled={isBusy}
+              >
+                <XCircle size={13} color="#DC2626" style={{ marginRight: 3 }} />
+                <Text style={styles.cancelBtnText}>Stop</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
@@ -397,7 +452,7 @@ export default function RecurringBookingsScreen() {
           </View>
           <Text style={styles.emptyTitle}>No Recurring Bookings Yet</Text>
           <Text style={styles.emptyDesc}>
-            Need an item every Friday or weekly for regular events? Open any product, tap Book Now, and toggle "Make it Recurring" with Smart Auto-Fallback!
+            Schedule Same Day, Daily, Weekly, or Monthly automatic rentals with Smart Auto-Fallback from any product booking page or completed rental.
           </Text>
           <TouchableOpacity style={styles.exploreBtn} onPress={() => navigate("/home")}>
             <Text style={styles.exploreBtnText}>Browse Products</Text>
@@ -504,51 +559,97 @@ const styles = StyleSheet.create({
   bundleChipsWrap: { gap: 3 },
   bundleItemChip: { paddingVertical: 1 },
   bundleItemChipText: { fontSize: 11, color: "#374151", fontWeight: "600" },
-  controlsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  controlsWrap: {
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: "#F3F4F6",
+    gap: 10,
+  },
+  freqSwitchBar: {
+    gap: 6,
+  },
+  freqSwitchLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#6B7280",
+  },
+  freqSwitchRow: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  freqSwitchChip: {
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    backgroundColor: "#F3F4F6",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    alignItems: "center",
+  },
+  freqSwitchChipActive: {
+    backgroundColor: "#F3E8FF",
+    borderColor: "#9333EA",
+  },
+  freqSwitchChipText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#4B5563",
+  },
+  freqSwitchChipTextActive: {
+    color: "#7C3AED",
+  },
+  controlsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   triggerBtn: {
-    flex: 1,
+    flex: 1.2,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#9333EA",
     paddingVertical: 9,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     borderRadius: 10,
   },
-  triggerBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flexShrink: 1 },
-  skipIconBtn: {
+  triggerBtnText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", flexShrink: 1 },
+  skipBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "#F5F3FF",
     borderWidth: 1,
     borderColor: "#DDD6FE",
-    padding: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 9,
     borderRadius: 10,
   },
+  skipBtnText: { fontSize: 11, fontWeight: "700", color: "#6D28D9" },
   pauseBtn: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFBEB",
     borderWidth: 1,
     borderColor: "#FDE68A",
-    paddingHorizontal: 12,
+    paddingHorizontal: 9,
     paddingVertical: 9,
     borderRadius: 10,
   },
-  pauseBtnText: { fontSize: 12, fontWeight: "700" },
+  pauseBtnText: { fontSize: 11, fontWeight: "700" },
   cancelBtn: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: "#FEF2F2",
     borderWidth: 1,
     borderColor: "#FECACA",
-    padding: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 9,
     borderRadius: 10,
   },
+  cancelBtnText: { fontSize: 11, fontWeight: "700", color: "#DC2626" },
   occSection: {
     marginTop: 12,
     paddingTop: 10,

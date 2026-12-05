@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate } from "react-router";
@@ -71,19 +72,19 @@ export default function SettingsScreen() {
       ? schedule.bundleName
       : (schedule.originalProduct?.title || "this item");
     Alert.alert(
-      "Stop Recurring Process?",
-      `Your schedule for Every ${schedule.dayName} ("${label}") will be permanently stopped. Any upcoming pending auto-booked requests will also be cancelled and their dates released.`,
+      "Turn Off Recurring Schedule?",
+      `Turning OFF "${label}" (${schedFreqLabel(schedule)}) will permanently stop future bookings and cancel any upcoming pending requests.`,
       [
-        { text: "Keep Active", style: "cancel" },
+        { text: "Keep ON", style: "cancel" },
         {
-          text: "Yes, Stop & Cancel Pending",
+          text: "Yes, Turn Off",
           style: "destructive",
           onPress: async () => {
             try {
               setBusyId(schedule.recurringId);
               const res = await axios.put(`${API_URL}/recurring/cancel/${schedule.recurringId}`, {
                 cancelUpcomingPending: true,
-                reason: "Friday/event function cancelled from Settings",
+                reason: "Recurring schedule turned off from Settings",
               });
               Alert.alert("Recurring Stopped", res.data?.message || "Recurring process stopped.");
               fetchSchedules();
@@ -98,10 +99,13 @@ export default function SettingsScreen() {
     );
   };
 
+  const schedFreqLabel = (schedule) =>
+    schedule.frequencyLabel || `${schedule.frequency || "Weekly"} • ${schedule.dayName || ""}`;
+
   const handleSkipNext = (schedule) => {
     Alert.alert(
-      `Skip Next ${schedule.dayName}?`,
-      `Cancel only the upcoming ${schedule.dayName} (${schedule.nextOccurrenceDate}) and keep future ${schedule.dayName}s active?`,
+      "Skip Next Occurrence?",
+      `Skip the upcoming booking on ${schedule.nextOccurrenceDate}${schedule.scheduledTime ? ` (${schedule.scheduledTime})` : ""} and keep future occurrences active?`,
       [
         { text: "Back", style: "cancel" },
         {
@@ -231,7 +235,7 @@ export default function SettingsScreen() {
         <View style={styles.sectionHeaderRow}>
           <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
             <Repeat size={16} color="#9333EA" style={{ marginRight: 6 }} />
-            <Text style={styles.sectionTitle} numberOfLines={1}>Recurring Bookings Control</Text>
+            <Text style={styles.sectionTitle} numberOfLines={1}>Recurring Bookings Control Center</Text>
           </View>
           <TouchableOpacity onPress={() => navigate("/recurring-bookings")}>
             <Text style={styles.viewAllLink}>View All ({schedules.length})</Text>
@@ -240,7 +244,7 @@ export default function SettingsScreen() {
 
         <View style={styles.card}>
           <Text style={styles.helperDesc}>
-            If your weekly/Friday function is cancelled, skip a single Friday or stop the recurring process completely below. Stopping a schedule also cancels upcoming pending auto-booked requests.
+            Manage your active and paused recurring schedules below. Toggle any schedule OFF to stop it and release pending dates, or skip/pause individual runs.
           </Text>
 
           {loading ? (
@@ -250,7 +254,7 @@ export default function SettingsScreen() {
               <ShieldCheck size={22} color="#16A34A" style={{ marginBottom: 6 }} />
               <Text style={styles.emptyRecTitle}>No Active Recurring Processes</Text>
               <Text style={styles.emptyRecSub}>
-                You have no automatic weekly/Friday bookings running right now.
+                You have no automatic recurring bookings running right now.
               </Text>
             </View>
           ) : (
@@ -262,30 +266,49 @@ export default function SettingsScreen() {
                   <View key={sched.recurringId} style={styles.recItemCard}>
                     <View style={styles.recTopRow}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.recItemTitle} numberOfLines={1}>
-                          {sched.isBundle && sched.bundleName
-                            ? `📦 ${sched.bundleName}`
-                            : sched.originalProduct?.title || "Product"}
-                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <Text style={styles.recItemTitle} numberOfLines={1}>
+                            {sched.isBundle && sched.bundleName
+                              ? sched.bundleName
+                              : sched.originalProduct?.title || "Product"}
+                          </Text>
+                          <View
+                            style={[
+                              styles.statusPill,
+                              { backgroundColor: isActive ? "#DCFCE7" : "#FEF3C7" },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusPillText,
+                                { color: isActive ? "#15803D" : "#B45309" },
+                              ]}
+                            >
+                              {sched.status}
+                            </Text>
+                          </View>
+                        </View>
                         <Text style={styles.recItemMeta}>
                           {sched.isBundle ? `${sched.itemCount || sched.bundleItems?.length} items • ` : ""}
-                          Every {sched.dayName} ({sched.frequency}) • Next: {sched.nextOccurrenceDate}
+                          {schedFreqLabel(sched)}
+                        </Text>
+                        <Text style={styles.recItemNext}>
+                          Next: {sched.nextOccurrenceDate}
+                          {sched.scheduledTime ? ` (${sched.scheduledTime})` : ""} • {sched.completedOccurrences}/{sched.totalOccurrences} booked
                         </Text>
                       </View>
-                      <View
-                        style={[
-                          styles.statusPill,
-                          { backgroundColor: isActive ? "#DCFCE7" : "#FEF3C7" },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.statusPillText,
-                            { color: isActive ? "#15803D" : "#B45309" },
-                          ]}
-                        >
-                          {sched.status}
-                        </Text>
+                      {/* ON/OFF Switch — Turning OFF calls PUT /api/recurring/cancel/{id} */}
+                      <View style={{ alignItems: "center" }}>
+                        <Switch
+                          value={true}
+                          disabled={isBusy}
+                          onValueChange={(val) => {
+                            if (!val) handleStopSchedule(sched);
+                          }}
+                          trackColor={{ false: "#D1D5DB", true: "#C084FC" }}
+                          thumbColor="#9333EA"
+                        />
+                        <Text style={{ fontSize: 9, fontWeight: "700", color: "#6D28D9" }}>ON</Text>
                       </View>
                     </View>
 
@@ -296,7 +319,7 @@ export default function SettingsScreen() {
                         disabled={isBusy}
                       >
                         <SkipForward size={13} color="#6D28D9" style={{ marginRight: 4 }} />
-                        <Text style={styles.skipBtnText} numberOfLines={1}>Skip {sched.dayName}</Text>
+                        <Text style={styles.skipBtnText} numberOfLines={1}>Skip Next</Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
@@ -317,21 +340,6 @@ export default function SettingsScreen() {
                         >
                           {isActive ? "Pause" : "Resume"}
                         </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={styles.stopBtn}
-                        onPress={() => handleStopSchedule(sched)}
-                        disabled={isBusy}
-                      >
-                        {isBusy ? (
-                          <ActivityIndicator size="small" color="#DC2626" />
-                        ) : (
-                          <>
-                            <StopCircle size={13} color="#DC2626" style={{ marginRight: 4 }} />
-                            <Text style={styles.stopBtnText}>Stop</Text>
-                          </>
-                        )}
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -462,8 +470,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   recTopRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
-  recItemTitle: { fontSize: 14, fontWeight: "700", color: "#111827" },
-  recItemMeta: { fontSize: 12, color: "#6B7280", marginTop: 2 },
+  recItemTitle: { fontSize: 14, fontWeight: "700", color: "#111827", flexShrink: 1 },
+  recItemMeta: { fontSize: 12, color: "#6D28D9", fontWeight: "600", marginTop: 3 },
+  recItemNext: { fontSize: 11, color: "#6B7280", marginTop: 2 },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   statusPillText: { fontSize: 11, fontWeight: "700" },
   recActionRow: { flexDirection: "row", gap: 8, marginTop: 10 },
@@ -481,6 +490,7 @@ const styles = StyleSheet.create({
   },
   skipBtnText: { fontSize: 11, fontWeight: "700", color: "#6D28D9", flexShrink: 1 },
   pauseBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

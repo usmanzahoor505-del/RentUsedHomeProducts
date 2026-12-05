@@ -1773,3 +1773,56 @@ This document records all prompts and instructions provided by the user in this 
      - Updated `MyRentalsScreen.js` (and synced `RentalDetailScreen.js`) so `CourierDelivery` rentals show `"Track Live Delivery"` with live status badge (`Pending`/`Assigned`/`InTransit`) and hide `"Tap to Return Item"` until `deliveryStatus === "Delivered"`, after which an `"Item Delivered"` badge and `"Tap to Return Item"` button appear; `SelfPickup` rentals continue showing `"Tap to Return Item"` directly when Active.
   7. **End-to-End Verification, Build, Install & Push**:
      - Passed all live backend API E2E tests (strict city filter, advance booking date lock `400`, 1-tap empty-body pickup/dropoff transitions, and `byrenter` status tracking), built `index.android.bundle` & Android Debug APK (`app-debug.apk`, phone currently unplugged for ADB install), and pushed to `origin/main`.
+
+---
+
+### Prompt 83
+- **Timestamp**: 2026-12-05T22:55:53+05:00
+- **Prompt**:
+  ```text
+     2. RECURRING BOOKINGS FLOW
+      ==================================================
+      On Booking Page:
+      - Add a "Make it Recurring" toggle. When enabled, let the renter choose:
+        - Frequency: "Same Day" (SameDay), "Date / Daily" (Daily), "Weekly" (Weekly), or "Monthly" (Monthly).
+        - Date & Time Picker:
+          - For "Same Day": Today's time picker (HH:mm).
+          - For "Date / Daily" / "Weekly" / "Monthly": Exact Start Date + Time picker (yyyy-MM-ddTHH:mm:ss sent as firstOccurrenceDate).
+          - For "Weekly": Day-of-Week chips (Sun–Sat, dayOfWeek: 0..6).
+        - Rental Duration (days), Total Occurrences (2–12), and "Smart Auto-Fallback" toggle (autoFallbackEnabled).
+        - Optional Multi-Item Function Bundle: fetch owner's other products via GET /api/recurring/owner-products/{ownerId}?excludeProductId=, allow selecting extra items + Bundle Name + "Prefer Same Owner Bundle".
+      - Submit to POST /api/recurring:
+        - If the original product is unavailable on that date/time, backend auto-books the best-rated similar product -> show a "Similar Product Booked!" modal/alert with the server's message.
+        - If NO similar product is available either (firstOccurrence.booked === false), show a clear "Not Available" alert displaying the exact server message ("'<Product>' is not available for <Date> (<Time>), and no similar product is available either.").
+
+      On My Rentals Page (After Completion):
+      - On every Completed rental where recurringId == null, display a "Set as Recurring (Same Day / Date-Daily / Weekly / Monthly)" button.
+      - Clicking it opens a modal where the renter picks Same Day / Daily / Weekly / Monthly + Date & Time + Duration + Occurrences and submits to POST /api/recurring.
+
+      Recurring Bookings Page & Settings Control Center:
+      - Fetch user's schedules via GET /api/recurring/my/{userId}.
+      - Display schedule card with frequency/timing, status badge, bundle items, generated occurrences (highlighting Smart Auto-Fallback items with fallbackReason), and live controls:
+        - Change Frequency (PUT /api/recurring/frequency/{id} -> SameDay / Daily / Weekly / Monthly)
+        - Book Next (POST /api/recurring/trigger-next/{id})
+        - Skip Next (POST /api/recurring/skip-next/{id})
+        - Pause / Resume (PUT /api/recurring/status/{id})
+        - Turn Off / Stop (PUT /api/recurring/cancel/{id})
+      - On Settings Page:
+        - Include a "Recurring Bookings Control Center" listing active/paused schedules with an ON/OFF toggle switch per schedule (turning OFF calls PUT /api/recurring/cancel/{id}), Skip, Pause/Resume, and a "Stop ALL Recurring Processes" button (PUT /api/recurring/stop-all/{userId}). now this is recurring flow
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Backend Updates (`RecurringBookingController.cs`, `RecurringBookingProcessor.cs`, `RecurringBookingDto.cs`, `RentalController.cs`)**:
+     - Added full `SameDay`, `Daily`, `Weekly`, `Monthly` frequency normalization & exact Date + Time (`yyyy-MM-ddTHH:mm:ss` / `HH:mm`) preservation across creation, advancement, and skip-next.
+     - Added `PUT /api/recurring/frequency/{id}` (`UpdateRecurringFrequencyDto`) to switch any active/paused schedule between `SameDay`, `Daily`, `Weekly`, and `Monthly`.
+     - Updated `ProcessOccurrenceAsync` unavailable message to exact format: `"'<Product>' is not available for <Date> (<Time>), and no similar product is available either."` (and avoided incrementing `CompletedOccurrences` when nothing was booked; also removed legacy OTP fields from recurring courier delivery creation).
+     - Made `PUT /api/recurring/cancel/{id}` accept an optional/empty body (`EmptyBodyBehavior.Allow`) and included `frequencyLabel`, `scheduledTime`, and `nextOccurrenceDateTime` in `GET /api/recurring/my/{userId}`.
+     - Added `recurringId` to `GET /api/rental/byrenter/{renterId}` and `GET /api/rental/{id}` in `RentalController.cs`.
+     - Built (`dotnet build`, `0 Error(s)`) and restarted backend daemon on ports `5257`/`5255`.
+  3. **Frontend Updates (`BookingScreen.js`, `MyRentalsScreen.js`, `RecurringBookingsScreen.js`, `SettingsScreen.js`)**:
+     - `BookingScreen.js`: Added `Same Day` / `Date / Daily` / `Weekly` / `Monthly` frequency chips, `DatePicker` (`mode="time"` for SameDay, `mode="datetime"` for Daily/Weekly/Monthly sending `yyyy-MM-ddTHH:mm:ss`), Weekly `Sun–Sat` chips, Duration & Occurrences (`2–12`) steppers, Smart Auto-Fallback toggle, Multi-Item Function Bundle picker, and explicit `"Similar Product Booked!"` & `"Not Available"` response alerts.
+     - `MyRentalsScreen.js`: Added `"Set as Recurring (Same Day / Date-Daily / Weekly / Monthly)"` button on every `Completed` rental with `recurringId == null`, opening a full Recurring modal (`SameDay`/`Daily`/`Weekly`/`Monthly` + Date & Time + Duration + Occurrences + Smart Auto-Fallback -> `POST /api/recurring`).
+     - `RecurringBookingsScreen.js`: Added inline 4-chip Frequency switcher (`PUT /api/recurring/frequency/{id}`), `Book Next`, `Skip`, `Pause/Resume`, `Stop`, formatted frequency/time header, bundle items, and Smart Auto-Fallback highlighted occurrences.
+     - `SettingsScreen.js`: Upgraded `"Recurring Bookings Control Center"` with an ON/OFF `Switch` per active/paused schedule (turning OFF calls `PUT /api/recurring/cancel/{id}`), `Skip Next`, `Pause/Resume`, and `"Stop ALL Recurring Processes"` (`PUT /api/recurring/stop-all/{userId}`).
+  4. **Verification, Build & GitHub Sync**:
+     - Passed all 6 live E2E backend API tests (`byrenter.recurringId`, `owner-products`, `SameDay` + `PUT /frequency` + `skip-next` + `Pause/Resume` + `trigger-next`, Smart Auto-Fallback, exact `"Not Available"` message, and empty-body `cancel` + `stop-all`), recompiled `index.android.bundle`, built Android Debug APK (`app-debug.apk`), and pushed to `origin/main`.
