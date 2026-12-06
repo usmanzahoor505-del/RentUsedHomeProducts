@@ -255,6 +255,16 @@ export default function HomeScreen() {
     }
   };
 
+  // Sync top-right bell badge live with 8-second background poll
+  useEffect(() => {
+    const { subscribeUnreadCount, getLatestUnreadCount } = require("../utils/pushNotifications");
+    const latest = getLatestUnreadCount();
+    if (typeof latest === "number") {
+      setUnreadCount(latest);
+    }
+    return subscribeUnreadCount((count) => setUnreadCount(count));
+  }, []);
+
   // Called when user taps "Apply Filters"
   const handleApplyFilters = () => {
     const days = Math.max(1, parseInt(tempDays) || 1);
@@ -432,6 +442,22 @@ export default function HomeScreen() {
             </View>
             <ChevronDown size={16} color="#9333EA" style={{ marginLeft: 6 }} />
           </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.headerIconBtn}
+              onPress={() => navigate("/notifications")}
+              activeOpacity={0.7}
+            >
+              <Bell size={20} color="#111827" />
+              {unreadCount > 0 && (
+                <View style={styles.unreadBadge}>
+                  <Text style={styles.unreadBadgeText}>
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.searchRow}>

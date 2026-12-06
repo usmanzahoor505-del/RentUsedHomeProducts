@@ -1859,3 +1859,29 @@ This document records all prompts and instructions provided by the user in this 
   4. **Release APK Build, Install & GitHub Sync**:
      - Configured short CMake staging folders (`android/.c/` & `android/c/`) + `CMAKE_OBJECT_PATH_MAX` in `android/build.gradle` & `android/app/build.gradle` so all native C++ Release libraries (`reanimated`, `worklets`, `screens`, `gesture-handler`, `:app`) built cleanly on Windows (`BUILD SUCCESSFUL`).
      - Installed **`app-release.apk`** (`30.0 MB`) onto connected Android phone (`HMGEAENV5HMBNNEM`) and pushed changes to `origin/main`.
+
+
+---
+
+### Prompt 86
+- **Timestamp**: 2026-12-06T13:05:00+05:00
+- **Prompt**:
+  ```text
+  ok then add option 1 all notifications show request recievd all type of notication add in and also in home screen notifcation bell add on top right corner and also make a notes of that tell in easyway where its implement and how because i answer the quetions in demo and keep it 8 sec
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Installed `@notifee/react-native` (`^9.1.8`) & Declared Android OS Permissions**:
+     - Added `POST_NOTIFICATIONS` (Android 13+) and `VIBRATE` permissions in `AndroidManifest.xml`.
+     - Registered `notifee.onBackgroundEvent` handler in `index.js`.
+  3. **Implemented Option 1 Push Notification Engine (8-Second Polling, All Types, Zero Backend Changes)**:
+     - Created `src/utils/pushNotifications.js`: requests runtime notification permissions, initializes high-importance Android channel (`easyrent_alerts` with sound, vibration, and `BIGTEXT`), resolves type-aware routes (`DeliveryRequest` -> `/courier-home`, `Delivery` / `Cancellation` -> `/my-rentals`, `Recurring` -> `/recurring-bookings`, `Availability` / `Wishlist` -> `/product/{id}`, fallback -> `/notifications`), and broadcasts live unread badge updates via `subscribeUnreadCount` / `emitUnreadCount`.
+     - Created `src/Components/PushNotificationBridge.js` and mounted it inside `<UserProvider>` & router context in `src/Screens/Root.js`.
+     - Polls `${API_URL}/notification/my/{userId}` every **8 seconds** (`POLL_INTERVAL_MS = 8000`) plus immediately on login and `AppState === "active"` foreground resume; tracks `seenIdsRef` per user (silently recording old history on startup except unread alerts from the last 2 minutes) and fires native Android heads-up banners for every newly arriving unread notification across **all backend types**.
+  4. **Added Top-Right Notification Bell in `HomeScreen.js`**:
+     - Added the Notification Bell (`Bell` button with red `unreadBadge` counter) to `headerTop` top-right `headerActions` navigating to `/notifications`, synced live with the 8-second poll.
+  5. **Created Demo / Viva Study Notes**:
+     - Wrote `easyrent_push_notifications_demo_notes.md` with clear tables, Mermaid flow diagram, supported notification types, and Q&A answers for FYP demo defense.
+  6. **Release APK Build & GitHub Sync**:
+     - Built updated Release APK (`assembleRelease -x lint`, `BUILD SUCCESSFUL`).
+     - Pushed changes cleanly to `origin/main`.
