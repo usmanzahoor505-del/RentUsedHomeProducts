@@ -1885,3 +1885,18 @@ This document records all prompts and instructions provided by the user in this 
   6. **Release APK Build & GitHub Sync**:
      - Built updated Release APK (`assembleRelease -x lint`, `BUILD SUCCESSFUL`).
      - Pushed changes cleanly to `origin/main`.
+
+
+---
+
+### Prompt 87
+- **Timestamp**: 2026-12-06T13:07:00+05:00
+- **Prompt**:
+  ```text
+  install in my physical device
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. Verified physical Android device `HMGEAENV5HMBNNEM` (`2409BRN2CA`) via `adb devices -l`.
+  3. Installed updated Release APK (`app-release.apk`, `31.21 MB`) via `adb -s HMGEAENV5HMBNNEM install -r` (`Performing Streamed Install` -> `Success`).
+  4. Launched `com.rentusedhomeproductfrontend` and verified running PID with zero fatal runtime errors.
