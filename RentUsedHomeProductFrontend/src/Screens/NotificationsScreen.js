@@ -13,10 +13,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useNavigate } from "react-router";
-import { ArrowLeft, Bell, CheckCheck, Package, Clock, Sparkles, Truck } from "lucide-react-native";
+import { ArrowLeft, Bell, CheckCheck, Package, Clock, Sparkles, Truck, Star } from "lucide-react-native";
 import axios from "axios";
 import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 import { useUser } from "../context/UserContext";
+import { emitUnreadCount, getRouteForNotification } from "../utils/pushNotifications";
 
 export default function NotificationsScreen() {
   const navigate = useNavigate();
@@ -37,7 +38,9 @@ export default function NotificationsScreen() {
   const fetchNotifications = async () => {
     try {
       const res = await axios.get(`${API_URL}/notification/my/${userId}`);
-      setNotifications(res.data || []);
+      const items = res.data || [];
+      setNotifications(items);
+      emitUnreadCount(items.filter((n) => !n.isRead).length);
     } catch (error) {
       console.error("Failed to load notifications:", error);
       Alert.alert("Error", "Could not load notifications.");
@@ -53,6 +56,7 @@ export default function NotificationsScreen() {
       setNotifications((prev) =>
         prev.map((n) => ({ ...n, isRead: true }))
       );
+      emitUnreadCount(0);
     } catch (error) {
       console.error("Failed to mark all read:", error);
     }
@@ -63,30 +67,21 @@ export default function NotificationsScreen() {
     if (!item.isRead) {
       try {
         await axios.put(`${API_URL}/notification/mark-read/${item.notificationId}`);
-        setNotifications((prev) =>
-          prev.map((n) =>
+        setNotifications((prev) => {
+          const updated = prev.map((n) =>
             n.notificationId === item.notificationId ? { ...n, isRead: true } : n
-          )
-        );
+          );
+          emitUnreadCount(updated.filter((n) => !n.isRead).length);
+          return updated;
+        });
       } catch (err) {
         console.error("Failed to mark read:", err);
       }
     }
 
-    // Navigate based on user role & notification type
-    if (userRole === "Courier" || item.type === "DeliveryRequest") {
-      navigate("/courier-home");
-      return;
-    }
-
-    if (item.type === "Delivery") {
-      navigate("/my-rentals");
-      return;
-    }
-
-    // Navigate to product if available
-    if (item.product && item.product.productId) {
-      navigate(`/product/${item.product.productId}`);
+    const target = getRouteForNotification(item, userRole);
+    if (target && target !== "/notifications") {
+      navigate(target);
     }
   };
 
@@ -121,6 +116,8 @@ export default function NotificationsScreen() {
             <Sparkles size={20} color="#9333EA" />
           ) : item.type === "DeliveryRequest" || item.type === "Delivery" ? (
             <Truck size={20} color="#7C3AED" />
+          ) : item.type === "Rating" ? (
+            <Star size={20} color="#F59E0B" />
           ) : (
             <Package size={20} color="#3B82F6" />
           )}

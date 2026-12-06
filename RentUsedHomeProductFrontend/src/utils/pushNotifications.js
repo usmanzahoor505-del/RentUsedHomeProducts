@@ -1,6 +1,8 @@
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 import notifee, { AndroidImportance, AndroidStyle, EventType } from "@notifee/react-native";
 
+const EASYRENT_BANNER_ICON = require("../assets/easyrent_icon.png");
+
 export const EASYRENT_CHANNEL_ID = "easyrent_alerts";
 export const POLL_INTERVAL_MS = 8000;
 
@@ -25,26 +27,35 @@ export function subscribeUnreadCount(callback) {
   return () => unreadListeners.delete(callback);
 }
 
+const ROUTE_MAP = {
+  deliveryrequest: "/courier-home",
+  booking: "/my-adds",
+  returnrequest: "/my-adds",
+  bookingaccepted: "/my-rentals",
+  returnaccepted: "/my-rentals",
+  rental: "/my-rentals",
+  delivery: "/my-rentals",
+  recurring: "/recurring-bookings",
+};
+
 /**
  * Resolve navigation target for any notification payload across all EasyRent notification types.
  */
-export function getRouteForNotification(item) {
+export function getRouteForNotification(item, userRole = "") {
   const type = String(item?.type || "").toLowerCase();
+  const title = String(item?.title || "").toLowerCase();
   const productId = item?.productId || item?.product?.productId;
 
-  if (type === "deliveryrequest") {
+  if (String(userRole).toLowerCase() === "courier" || type === "deliveryrequest") {
     return "/courier-home";
   }
-  if (type === "delivery") {
-    return "/my-rentals";
+  if (type === "cancellation") {
+    return title.includes("declined") ? "/my-rentals" : "/my-adds";
   }
-  if (type === "recurring") {
-    return "/recurring-bookings";
+  if (ROUTE_MAP[type]) {
+    return ROUTE_MAP[type];
   }
-  if (type === "rental" || type === "booking" || type === "cancellation") {
-    return "/my-rentals";
-  }
-  if ((type === "availability" || type === "wishlist") && productId) {
+  if ((type === "availability" || type === "wishlist" || type === "rating") && productId) {
     return `/product/${productId}`;
   }
   if (productId) {
@@ -115,6 +126,11 @@ export async function displaySystemNotification(item) {
     android: {
       channelId,
       importance: AndroidImportance.HIGH,
+      smallIcon: "ic_stat_easyrent",
+      color: "#9333EA",
+      largeIcon: EASYRENT_BANNER_ICON,
+      circularLargeIcon: true,
+      showTimestamp: true,
       pressAction: {
         id: "default",
       },

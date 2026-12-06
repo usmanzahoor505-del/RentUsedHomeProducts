@@ -1914,3 +1914,46 @@ This document records all prompts and instructions provided by the user in this 
   1. Saved prompt in log (both in artifact directory and workspace root).
   2. Copied `easyrent_push_notifications_demo_notes.md` directly into the project root (`C:\Users\ABUZAR\Desktop\RentUsedProducts\easyrent_push_notifications_demo_notes.md`).
   3. Committed and pushed to `origin/main`.
+
+
+---
+
+### Prompt 89
+- **Timestamp**: 2026-12-06T13:35:00+05:00
+- **Prompt**:
+  ```text
+  the push and normal notification i not recieved like send request of rating owner accpet the request notification go and do it now and aslo make noties
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Root Cause Found & Fixed in Backend (`RentalController.cs`)**:
+     - Added reusable `AddNotification(userId, productId, title, message, type)` helper (`DateTime.UtcNow`) and wired notification creation across every previously missing rental lifecycle action:
+       - `Create` (`POST /api/rental`): notifies Owner (`Booking` - `"New Booking Request!"`) and Renter (`Rental` - `"Booking Request Sent!"`) for both SelfPickup and CourierDelivery.
+       - `UpdateStatus` (`PUT /api/rental/status/{id}`): notifies Renter when Owner accepts (`Active` -> `"Rental Request Accepted!"` / `BookingAccepted`) or declines (`Cancelled` -> `"Booking Request Declined"`), Owner on `Awaiting_Return` (`ReturnRequest`), and Renter on `Completed` (`ReturnAccepted`).
+       - `RequestReturn` (`PUT /api/rental/request-return/{id}`): notifies Owner (`ReturnRequest` - `"Return Request Received!"`).
+       - `ConfirmReturn` (`PUT /api/rental/confirm-return/{id}`): notifies Renter (`ReturnAccepted` - `"Return Request Accepted!"` including owner's renter rating & review).
+       - `RateProduct` (`PUT /api/rental/rate-product/{id}`): notifies Owner (`Rating` - `"New Rating & Review Received!"` with product & owner ratings + review text).
+  3. **Fixed Cross-Account Login Timezone Issue & Shared Routing (`PushNotificationBridge.js`, `pushNotifications.js`, `NotificationsScreen.js`)**:
+     - Updated `PushNotificationBridge.js` to track `notifiedSessionKeysRef` per `${userId}_${notificationId}` and surface up to the newest 3 unseen unread notifications on login/account switch without relying on SmarterASP vs PKT clock comparison.
+     - Unified `getRouteForNotification(item, userRole)` across push notification taps and `NotificationsScreen.js`, and synced `emitUnreadCount` immediately when notifications are marked read or all read.
+  4. **Updated Demo Notes & Published Live Cloud Backend**:
+     - Updated `easyrent_push_notifications_demo_notes.md` (both project root and artifact copy).
+     - Published updated `.NET 8` Release DLLs to SmarterASP (`https://usmanzahoor505-001-site1.ftempurl.com`) via MSDeploy while preserving uploaded product images (`skip:dirPath=uploads`).
+
+---
+
+### Prompt 90
+- **Timestamp**: 2026-12-06T13:42:00+05:00
+- **Prompt**:
+  ```text
+  and also in banner shows easyrent icon on banner
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Added EasyRent Branding to Notification Banners**:
+     - Created monochrome status-bar vector icon `android/app/src/main/res/drawable/ic_stat_easyrent.xml` matching the EasyRent 3D box logo and tinted it with EasyRent purple (`color: "#9333EA"`).
+     - Bundled circular launcher asset `src/assets/easyrent_icon.png` and set `largeIcon: EASYRENT_BANNER_ICON`, `circularLargeIcon: true`, `smallIcon: "ic_stat_easyrent"`, and `showTimestamp: true` inside `displaySystemNotification()` in `pushNotifications.js`.
+  3. **Rebuilt APK, Installed to Physical Device & Pushed to GitHub**:
+     - Rebuilt `app-release.apk` (`assembleRelease -x lint`, `BUILD SUCCESSFUL`).
+     - Installed directly onto connected Android device `HMGEAENV5HMBNNEM` and verified clean launch + cloud API health.
+     - Committed and pushed all backend, frontend, demo notes, and log updates to `origin/main`.

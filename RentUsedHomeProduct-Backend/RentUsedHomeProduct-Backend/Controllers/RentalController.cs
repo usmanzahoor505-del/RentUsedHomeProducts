@@ -359,6 +359,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
             var isDelivery = dto.DeliveryOption == "CourierDelivery";
             var deliveryFee = isDelivery ? (dto.DeliveryFee ?? 250m) : 0m;
 
+            var owner = await _context.Users.FindAsync(dto.OwnerId);
+            var renter = await _context.Users.FindAsync(dto.RenterId);
+
             var rental = new Rental
             {
                 ProductId = dto.ProductId,
@@ -375,13 +378,29 @@ namespace RentUsedHomeProduct_Backend.Controllers
             _context.Rentals.Add(rental);
             await _context.SaveChangesAsync();
 
+            AddNotification(
+                dto.OwnerId,
+                product.ProductId,
+                "New Booking Request!",
+                $"{renter?.Username ?? "A renter"} requested to rent '{product.Title}' ({reqStart:MMM dd} – {reqEnd:MMM dd}, Rs. {rental.TotalAmount:0}). Open My Ads → Requests to accept.",
+                "Booking"
+            );
+
+            AddNotification(
+                dto.RenterId,
+                product.ProductId,
+                "Booking Request Sent!",
+                $"Your rental request for '{product.Title}' ({reqStart:MMM dd} – {reqEnd:MMM dd}, Rs. {rental.TotalAmount:0}) has been sent to {owner?.Username ?? "the owner"}.",
+                "Rental"
+            );
+
+            await _context.SaveChangesAsync();
+
             int? createdDeliveryId = null;
             int requestedCouriersCount = 0;
 
             if (isDelivery)
             {
-                var owner = await _context.Users.FindAsync(dto.OwnerId);
-                var renter = await _context.Users.FindAsync(dto.RenterId);
 
                 var pickupLat = dto.PickupLat ?? product.Latitude ?? owner?.CurrentLatitude;
                 var pickupLng = dto.PickupLng ?? product.Longitude ?? owner?.CurrentLongitude;
@@ -467,16 +486,13 @@ namespace RentUsedHomeProduct_Backend.Controllers
                         ? $" Deliver to: {delivery.RecipientName} ({delivery.RecipientPhone})."
                         : "";
 
-                    _context.Notifications.Add(new Notification
-                    {
-                        UserId = cid,
-                        ProductId = product.ProductId,
-                        Title = "New Delivery Request!",
-                        Message = $"{renter?.Username ?? "A renter"} requested you to deliver '{product.Title}' (Rs. {deliveryFee:0}). Pickup: {delivery.PickupAddress} → Dropoff: {delivery.DropoffAddress}.{recipientNote}",
-                        Type = "DeliveryRequest",
-                        IsRead = false,
-                        CreatedAt = DateTime.Now
-                    });
+                    AddNotification(
+                        cid,
+                        product.ProductId,
+                        "New Delivery Request!",
+                        $"{renter?.Username ?? "A renter"} requested you to deliver '{product.Title}' (Rs. {deliveryFee:0}). Pickup: {delivery.PickupAddress} → Dropoff: {delivery.DropoffAddress}.{recipientNote}",
+                        "DeliveryRequest"
+                    );
                 }
 
                 requestedCouriersCount = targetCourierIds.Count;
@@ -502,6 +518,8 @@ namespace RentUsedHomeProduct_Backend.Controllers
         {
             var rental = await _context.Rentals
                 .Include(r => r.Delivery)
+                .Include(r => r.Product)
+                .Include(r => r.Renter)
                 .FirstOrDefaultAsync(r => r.RentalId == id);
             if (rental == null)
                 return NotFound(new { message = "Rental not found!" });
@@ -517,6 +535,17 @@ namespace RentUsedHomeProduct_Backend.Controllers
             }
 
             rental.Status = "Awaiting_Return";
+
+            var renterName = rental.Renter?.Username ?? "Renter";
+            var productTitle = rental.Product?.Title ?? "your item";
+            AddNotification(
+                rental.OwnerId,
+                rental.ProductId,
+                "Return Request Received!",
+                $"{renterName} requested to return '{productTitle}'. Open My Ads → Returns to accept & rate the renter.",
+                "ReturnRequest"
+            );
+
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Return request sent to owner for confirmation!", status = "Awaiting_Return" });
@@ -577,16 +606,13 @@ namespace RentUsedHomeProduct_Backend.Controllers
             // Send notification to Owner
             var renterName = rental.Renter?.Username ?? "Renter";
             var productTitle = product?.Title ?? "Product";
-            _context.Notifications.Add(new Notification
-            {
-                UserId = rental.OwnerId,
-                ProductId = rental.ProductId,
-                Title = "Booking Cancelled",
-                Message = $"{renterName} has cancelled their booking for '{productTitle}'. The dates are now available for others.",
-                Type = "Cancellation",
-                IsRead = false,
-                CreatedAt = DateTime.Now
-            });
+            AddNotification(
+                rental.OwnerId,
+                rental.ProductId,
+                "Booking Cancelled",
+                $"{renterName} has cancelled their booking for '{productTitle}'. The dates are now available for others.",
+                "Cancellation"
+            );
 
             await _context.SaveChangesAsync();
 
@@ -640,6 +666,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
             else
                 return BadRequest(new { message = $"Invalid status '{statusStr}'! Valid: Pending, Active, Awaiting_Return, Completed, Cancelled" });
 
+            var previousStatus = rental.Status;
             rental.Status = normalizedStatus;
 
             // If cancelled, also cancel associated delivery
@@ -675,21 +702,63 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 }
             }
 
-            // Notification on cancellation
-            if (normalizedStatus == "Cancelled")
+            var ownerName = rental.Owner?.Username ?? "Owner";
+            var renterName = rental.Renter?.Username ?? "Renter";
+            var productTitle = product?.Title ?? "Product";
+
+            if (normalizedStatus != previousStatus)
             {
-                var renterName = rental.Renter?.Username ?? "Renter";
-                var productTitle = product?.Title ?? "Product";
-                _context.Notifications.Add(new Notification
+                if (normalizedStatus == "Active")
                 {
-                    UserId = rental.OwnerId,
-                    ProductId = rental.ProductId,
-                    Title = "Booking Cancelled",
-                    Message = $"Booking for '{productTitle}' was cancelled. The dates are now available for others.",
-                    Type = "Cancellation",
-                    IsRead = false,
-                    CreatedAt = DateTime.Now
-                });
+                    AddNotification(
+                        rental.RenterId,
+                        rental.ProductId,
+                        "Rental Request Accepted!",
+                        $"{ownerName} accepted your rental request for '{productTitle}' ({rental.StartDate:MMM dd} – {rental.EndDate:MMM dd}).",
+                        "BookingAccepted"
+                    );
+                }
+                else if (normalizedStatus == "Awaiting_Return")
+                {
+                    AddNotification(
+                        rental.OwnerId,
+                        rental.ProductId,
+                        "Return Request Received!",
+                        $"{renterName} requested to return '{productTitle}'. Open My Ads → Returns to accept & rate the renter.",
+                        "ReturnRequest"
+                    );
+                }
+                else if (normalizedStatus == "Completed")
+                {
+                    AddNotification(
+                        rental.RenterId,
+                        rental.ProductId,
+                        "Rental Completed!",
+                        $"Your rental for '{productTitle}' has been completed by {ownerName}. You can now leave a rating & review!",
+                        "ReturnAccepted"
+                    );
+                }
+                else if (normalizedStatus == "Cancelled")
+                {
+                    AddNotification(
+                        rental.OwnerId,
+                        rental.ProductId,
+                        "Booking Cancelled",
+                        $"Booking for '{productTitle}' was cancelled. The dates are now available for others.",
+                        "Cancellation"
+                    );
+
+                    if (previousStatus == "Pending")
+                    {
+                        AddNotification(
+                            rental.RenterId,
+                            rental.ProductId,
+                            "Booking Request Declined",
+                            $"{ownerName} declined or cancelled the booking request for '{productTitle}'.",
+                            "Cancellation"
+                        );
+                    }
+                }
             }
 
             await _context.SaveChangesAsync();
@@ -749,7 +818,20 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 product.AvgRating = Math.Round((double)avgProductRating, 1);
             }
 
-            // Step 4: Sab ek saath save karo
+            // Step 4: Notify Owner of new rating & review
+            var renter = await _context.Users.FindAsync(rental.RenterId);
+            var reviewNote = !string.IsNullOrWhiteSpace(dto.ProductReview)
+                ? $" \"{dto.ProductReview.Trim()}\""
+                : "";
+            AddNotification(
+                rental.OwnerId,
+                rental.ProductId,
+                "New Rating & Review Received!",
+                $"{renter?.Username ?? "A renter"} rated '{product?.Title ?? "your product"}' {dto.ProductRating}/5 ★ and rated you {dto.OwnerRating}/5 ★.{reviewNote}",
+                "Rating"
+            );
+
+            // Step 5: Sab ek saath save karo
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Product and owner rated successfully!" });
@@ -780,6 +862,18 @@ namespace RentUsedHomeProduct_Backend.Controllers
             {
                 product.Status = "Available";
             }
+
+            var owner = await _context.Users.FindAsync(rental.OwnerId);
+            var ratingNote = dto.RenterRating > 0
+                ? $" You were rated {dto.RenterRating}/5 ★" + (!string.IsNullOrWhiteSpace(dto.RenterReview) ? $" (\"{dto.RenterReview.Trim()}\")" : "") + "."
+                : "";
+            AddNotification(
+                rental.RenterId,
+                rental.ProductId,
+                "Return Request Accepted!",
+                $"{owner?.Username ?? "Owner"} accepted your return for '{product?.Title ?? "the product"}' and completed your rental.{ratingNote} Tap to rate the product!",
+                "ReturnAccepted"
+            );
 
             await _context.SaveChangesAsync();
 
@@ -821,6 +915,23 @@ namespace RentUsedHomeProduct_Backend.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Rental deleted successfully!" });
+        }
+
+        // =====================
+        // HELPER: Persist a notification row in UTC
+        // =====================
+        private void AddNotification(int userId, int? productId, string title, string message, string type)
+        {
+            _context.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                ProductId = productId,
+                Title = title,
+                Message = message,
+                Type = type,
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            });
         }
 
         // =====================

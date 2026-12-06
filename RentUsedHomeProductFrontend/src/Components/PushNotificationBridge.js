@@ -12,7 +12,7 @@ import {
   subscribeToNotificationTaps,
 } from "../utils/pushNotifications";
 
-const INITIAL_RECENT_WINDOW_MS = 2 * 60 * 1000;
+const MAX_LOGIN_UNREAD_BANNERS = 3;
 
 /**
  * Runs Option 1 foreground/resumed push notification polling (every 8 seconds)
@@ -22,6 +22,7 @@ export default function PushNotificationBridge() {
   const { userId, isLoggedIn } = useUser();
   const navigate = useNavigate();
   const seenIdsRef = useRef(new Set());
+  const notifiedSessionKeysRef = useRef(new Set());
   const baselineUserRef = useRef(null);
   const inFlightRef = useRef(false);
 
@@ -52,6 +53,13 @@ export default function PushNotificationBridge() {
 
     let cancelled = false;
 
+    const notifyItemOnce = async (item) => {
+      const sessionKey = `${userId}_${item.notificationId}`;
+      if (notifiedSessionKeysRef.current.has(sessionKey)) return;
+      notifiedSessionKeysRef.current.add(sessionKey);
+      await displaySystemNotification(item);
+    };
+
     const checkNotifications = async () => {
       if (cancelled || inFlightRef.current) return;
       inFlightRef.current = true;
@@ -71,16 +79,15 @@ export default function PushNotificationBridge() {
           baselineUserRef.current = userId;
           seenIdsRef.current = new Set(list.map((n) => n.notificationId));
 
-          // Surface only brand-new unread notifications created in the last 2 minutes on startup/login
-          const nowMs = Date.now();
-          const freshUnread = list.filter((n) => {
-            if (n.isRead || !n.createdAt) return false;
-            const createdMs = new Date(n.createdAt).getTime();
-            return !Number.isNaN(createdMs) && nowMs - createdMs <= INITIAL_RECENT_WINDOW_MS;
-          });
+          // Surface up to the newest 3 unseen unread alerts immediately after login / account switch
+          const unseenUnread = list
+            .filter(
+              (n) => !n.isRead && !notifiedSessionKeysRef.current.has(`${userId}_${n.notificationId}`)
+            )
+            .slice(0, MAX_LOGIN_UNREAD_BANNERS);
 
-          for (const item of freshUnread.reverse()) {
-            await displaySystemNotification(item);
+          for (const item of unseenUnread.reverse()) {
+            await notifyItemOnce(item);
           }
           return;
         }
@@ -97,7 +104,7 @@ export default function PushNotificationBridge() {
         }
 
         for (const item of newlyArrived.reverse()) {
-          await displaySystemNotification(item);
+          await notifyItemOnce(item);
         }
       } catch (_err) {
         // Silent network retry on next 8s tick
