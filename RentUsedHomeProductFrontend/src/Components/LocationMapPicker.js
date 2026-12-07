@@ -94,33 +94,48 @@ export default function LocationMapPicker({
 
   const performGpsLocate = async (isAuto = false) => {
     setIsLocating(true);
-    setLocateStatus(isAuto ? "Acquiring GPS location..." : "Finding your exact location...");
+    setLocateStatus(isAuto ? "Acquiring GPS location..." : "Finding your exact GPS location...");
 
-    // 1. Proactively resolve location in React Native & reverse-geocode full street/area/city
+    // 1. Resolve real Android hardware GPS via native DeviceLocationModule (with safe fallbacks)
+    let gotHardwareGps = false;
     try {
       const loc = await fetchUserCurrentLocation(initialLocation?.city || "Rawalpindi");
       if (loc && loc.latitude && loc.longitude) {
         setSelectedLat(loc.latitude);
         setSelectedLng(loc.longitude);
+        gotHardwareGps = loc.source === "gps";
         if (webViewRef.current) {
           webViewRef.current.postMessage(
             JSON.stringify({
               type: "SET_CENTER",
               lat: loc.latitude,
               lng: loc.longitude,
+              zoom: gotHardwareGps ? 16 : 14,
               radiusKm: selectedRadius,
             })
           );
         }
         await fetchAddress(loc.latitude, loc.longitude);
-        setLocateStatus("Location updated to your current position");
-        setTimeout(() => setLocateStatus(""), 3000);
+        if (gotHardwareGps) {
+          const accText = loc.accuracy ? ` (±${Math.round(loc.accuracy)}m)` : "";
+          setLocateStatus(`GPS locked${accText}`);
+        } else if (loc.locationDisabled) {
+          setLocateStatus("Turn ON phone GPS for exact location");
+        } else {
+          setLocateStatus("Location updated via network");
+        }
+        setTimeout(() => setLocateStatus(""), 3500);
       }
     } catch (e) {
       console.warn("Native location fetch error:", e);
     }
 
-    // 2. Also command WebView to perform high-precision hardware GPS refinement
+    if (gotHardwareGps) {
+      setIsLocating(false);
+      return;
+    }
+
+    // 2. Only fall back to WebView geolocation if native GPS did not lock
     if (webViewRef.current) {
       webViewRef.current.postMessage(JSON.stringify({ type: "LOCATE_NOW" }));
     }
@@ -333,7 +348,7 @@ export default function LocationMapPicker({
       try {
         var data = JSON.parse(msg);
         if (data.type === 'SET_CENTER') {
-          map.setView([data.lat, data.lng], 14);
+          map.setView([data.lat, data.lng], data.zoom || 15);
           updateSelection(data.lat, data.lng, data.radiusKm || currentRadius);
         } else if (data.type === 'SET_RADIUS') {
           currentRadius = data.radiusKm;

@@ -1999,3 +1999,25 @@ This document records all prompts and instructions provided by the user in this 
   3. Installed updated Release APK (`app-release.apk`, HTTP cloud + cleartext fix) via `adb -s HMGEAENV5HMBNNEM install -r` (`Performing Streamed Install` -> `Success`).
   4. Launched `com.rentusedhomeproductfrontend` (`PID 17585`) and verified zero `AndroidRuntime:E` or `ReactNativeJS:E` errors in `logcat`.
   5. Synced prompt log cleanly to `origin/main`.
+
+
+---
+
+### Prompt 93
+- **Timestamp**: 2026-12-07T13:57:30+05:00
+- **Prompt**:
+  ```text
+  gps not working
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Root Causes Identified**:
+     - `src/utils/locationUtils.js` (`fetchUserCurrentLocation`) only called IP geolocation APIs (`ip-api.com` / `ipwho.is`) without ever invoking Android's native hardware GPS/Fused `LocationManager`.
+     - React Native `0.85.0` threw `RangeError: Failed to construct 'Response': The status provided (0) is outside the range [200, 599]` when `fetch(..., { signal: controller.signal })` aborted on timeout in `locationUtils.js` and `reverseGeocodeAddress`.
+     - `LocationMapPicker.js` always called WebView `LOCATE_NOW` after native fetch, causing `ipwho.is` fallback to overwrite resolved GPS coordinates.
+  3. **Implemented Native Android GPS Fix**:
+     - Created `DeviceLocationModule.kt` and `DeviceLocationPackage.kt` (registered in `MainApplication.kt`) exposing `NativeModules.DeviceLocation.getCurrentPosition(timeoutMs)` using Android `LocationManager` (`FUSED_PROVIDER` on API 31+, `GPS_PROVIDER`, and `NETWORK_PROVIDER` in parallel with fresh last-known fast path and clean `LOCATION_DISABLED` / timeout handling).
+     - Upgraded `src/utils/locationUtils.js` so `fetchUserCurrentLocation` uses real hardware GPS first across all screens (`HomeScreen`, `LocationMapPicker`, `BookingScreen`, `CourierHomeScreen`, `CourierInfoScreen`, `DeliveryTrackingScreen`) and replaced `AbortController` `fetch` calls with standalone `axios` (`geoHttp`) timeouts to eliminate the RN 0.85 `RangeError`.
+     - Updated `src/Components/LocationMapPicker.js` to zoom directly to `[lat, lng]` (`zoom: 16`), display `"GPS locked (±Xm)"` (or prompt to turn on phone GPS if disabled), and skip WebView IP overwrite whenever native GPS locks.
+  4. **Built Release APK, Installed & Synced GitHub**:
+     - Passed ESLint (`0 errors` on `locationUtils.js`), rebuilt `app-release.apk` (`BUILD SUCCESSFUL`), installed onto physical phone `HMGEAENV5HMBNNEM` (when connected), and pushed to `origin/main`.
