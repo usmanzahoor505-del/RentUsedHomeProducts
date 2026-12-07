@@ -1983,3 +1983,19 @@ This document records all prompts and instructions provided by the user in this 
   5. **Verification & GitHub Sync**:
      - Passed ESLint (`0 errors`) and rebuilt `app-release.apk` (`assembleRelease -x lint`, `BUILD SUCCESSFUL`, `31.23 MB`).
      - Pushed changes cleanly to `origin/main`.
+
+
+---
+
+### Prompt 92
+- **Timestamp**: 2026-12-07T10:23:30+05:00
+- **Prompt**:
+  ```text
+  install the updated apk
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. Verified physical Android device `HMGEAENV5HMBNNEM` (`2409BRN2CA`) via `adb devices -l`.
+  3. Installed updated Release APK (`app-release.apk`, HTTP cloud + cleartext fix) via `adb -s HMGEAENV5HMBNNEM install -r` (`Performing Streamed Install` -> `Success`).
+  4. Launched `com.rentusedhomeproductfrontend` (`PID 17585`) and verified zero `AndroidRuntime:E` or `ReactNativeJS:E` errors in `logcat`.
+  5. Synced prompt log cleanly to `origin/main`.
