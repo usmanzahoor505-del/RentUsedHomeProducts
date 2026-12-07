@@ -29,7 +29,7 @@ import {
 } from "lucide-react-native";
 import { Picker } from "@react-native-picker/picker";
 import { useUser } from "../context/UserContext";
-import api, { API_URL, setAuthToken } from "../utils/api";
+import api, { API_URL, USE_CLOUD_BACKEND, setAuthToken } from "../utils/api";
 
 const { width, height } = Dimensions.get("window");
 
@@ -175,7 +175,9 @@ export default function LoginScreen() {
           errorMessage = `Server Error (${status})`;
         }
       } else if (error.request) {
-        errorMessage = `Cannot reach server.\n\nTarget URL: ${API_URL}\n\nPlease verify:\n1. Backend is running.\n2. If connected via USB, run: adb reverse tcp:5257 tcp:5257\n3. If on Wi-Fi, ensure PC & phone are on the same network.`;
+        errorMessage = USE_CLOUD_BACKEND
+          ? `Cannot reach EasyRent cloud server.\n\nTarget URL: ${API_URL}\n\nPlease verify your internet connection and tap Login again (cloud server may take a few seconds to wake up).`
+          : `Cannot reach server.\n\nTarget URL: ${API_URL}\n\nPlease verify:\n1. Backend is running.\n2. If connected via USB, run: adb reverse tcp:5257 tcp:5257\n3. If on Wi-Fi, ensure PC & phone are on the same network.`;
       } else {
         errorMessage = error.message;
       }

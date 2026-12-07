@@ -1957,3 +1957,29 @@ This document records all prompts and instructions provided by the user in this 
      - Rebuilt `app-release.apk` (`assembleRelease -x lint`, `BUILD SUCCESSFUL`).
      - Installed directly onto connected Android device `HMGEAENV5HMBNNEM` and verified clean launch + cloud API health.
      - Committed and pushed all backend, frontend, demo notes, and log updates to `origin/main`.
+
+
+---
+
+### Prompt 91
+- **Timestamp**: 2026-12-07T10:17:30+05:00
+- **Prompt**:
+  ```text
+  check the issue in my deploy link authentication failed why? / this error shows
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Diagnosed Root Cause**:
+     - `http://usmanzahoor505-001-site1.ftempurl.com` responded in `< 1s` (`HTTP 307` redirect to `https://`), whereas every TLS/HTTPS request to port `443` reset (`curl: (35) Recv failure: Connection was reset`), causing `LoginScreen.js` to catch the network error and display `"Authentication Failed — Cannot reach server"`.
+  3. **Backend Fix & SmarterASP Redeploy (`Program.cs`)**:
+     - Replaced automatic non-dev `UseHttpsRedirection()` with an explicit opt-in `ENABLE_HTTPS_REDIRECT=true` guard so port `80` serves requests directly without redirecting to broken port `443`.
+     - Built `.NET 8` Release (`0 Error(s)`), published with `appsettings.Production.json`, and deployed via MSDeploy (`skip:dirPath=uploads`).
+     - Verified live endpoints directly: `http://usmanzahoor505-001-site1.ftempurl.com/health` (`HTTP 200 OK` in `0.60s`) and `/api/products` (`HTTP 200 OK` in `0.65s`).
+  4. **Frontend Fix (`api.js`, `AndroidManifest.xml`, `MainApplication.kt`, `LoginScreen.js`)**:
+     - Updated `CLOUD_BASE_URL` in `src/utils/api.js` to `http://usmanzahoor505-001-site1.ftempurl.com` and increased cloud request timeout from `15000` to `30000` ms for IIS cold starts.
+     - Set `android:usesCleartextTraffic="true"` explicitly in `AndroidManifest.xml` so Android Release builds permit `http://` traffic cleanly.
+     - Removed obsolete SmarterASP trial Basic Auth interceptor from `MainApplication.kt` so JWT `Authorization: Bearer` headers pass unmodified.
+     - Updated `LoginScreen.js` `error.request` fallback message to show a cloud connectivity prompt when `USE_CLOUD_BACKEND` is true.
+  5. **Verification & GitHub Sync**:
+     - Passed ESLint (`0 errors`) and rebuilt `app-release.apk` (`assembleRelease -x lint`, `BUILD SUCCESSFUL`, `31.23 MB`).
+     - Pushed changes cleanly to `origin/main`.

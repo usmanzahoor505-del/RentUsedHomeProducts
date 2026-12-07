@@ -74,12 +74,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-var runningInContainer = string.Equals(
-    Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"),
+var enableHttpsRedirect = string.Equals(
+    Environment.GetEnvironmentVariable("ENABLE_HTTPS_REDIRECT"),
     "true",
     StringComparison.OrdinalIgnoreCase);
 
-if (!app.Environment.IsDevelopment() && !runningInContainer)
+if (enableHttpsRedirect)
 {
     app.UseHttpsRedirection();
 }

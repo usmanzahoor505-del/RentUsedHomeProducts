@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Toggle USE_CLOUD_BACKEND to false after Monday's FYP demo to return immediately to local backend
 export const USE_CLOUD_BACKEND = true;
-const CLOUD_BASE_URL = 'https://usmanzahoor505-001-site1.ftempurl.com';
+const CLOUD_BASE_URL = 'http://usmanzahoor505-001-site1.ftempurl.com';
 
 // USB ADB Reverse (localhost) is primary when running locally; fallback to Wi-Fi IP if USB is disconnected
 const LOCALHOST_HOST = 'localhost:5257';
@@ -13,8 +13,8 @@ export const IMAGE_BASE_URL = USE_CLOUD_BACKEND
   : `http://${LOCALHOST_HOST}`;
 export const API_URL = `${IMAGE_BASE_URL}/api`;
 
-// Configure global axios defaults (15s timeout on cloud/mobile internet, 5s locally)
-axios.defaults.timeout = USE_CLOUD_BACKEND ? 15000 : 5000;
+// Configure global axios defaults (30s timeout on cloud cold starts, 5s locally)
+axios.defaults.timeout = USE_CLOUD_BACKEND ? 30000 : 5000;
 axios.defaults.headers.common['Content-Type'] = 'application/json';
 
 let authToken = null;
@@ -69,7 +69,7 @@ axios.interceptors.response.use(
 // Dedicated instance pointing to API_URL
 const api = axios.create({
   baseURL: API_URL,
-  timeout: USE_CLOUD_BACKEND ? 15000 : 5000,
+  timeout: USE_CLOUD_BACKEND ? 30000 : 5000,
   headers: {
     'Content-Type': 'application/json',
   },
