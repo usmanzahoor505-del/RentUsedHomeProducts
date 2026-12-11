@@ -2021,3 +2021,28 @@ This document records all prompts and instructions provided by the user in this 
      - Updated `src/Components/LocationMapPicker.js` to zoom directly to `[lat, lng]` (`zoom: 16`), display `"GPS locked (±Xm)"` (or prompt to turn on phone GPS if disabled), and skip WebView IP overwrite whenever native GPS locks.
   4. **Built Release APK, Installed & Synced GitHub**:
      - Passed ESLint (`0 errors` on `locationUtils.js`), rebuilt `app-release.apk` (`BUILD SUCCESSFUL`), installed onto physical phone `HMGEAENV5HMBNNEM` (when connected), and pushed to `origin/main`.
+
+
+---
+
+### Prompt 94
+- **Timestamp**: 2026-12-11T20:26:00+05:00
+- **Prompt**:
+  ```text
+  now you have to updation of the products that can owner update the product add his products and also update his profile add this functionality also add profile picture now this updated make the txt file in folder make a list and add where this task file name line to this line the task that so i can check and review it go for it and make txt new work perform that file with work prompt i give my grp members go for it
+  ```
+- **Action Taken**:
+  1. Saved prompt in log (both in artifact directory and workspace root).
+  2. **Backend Updates (Product Update, Profile Update & Profile Picture)**:
+     - Added `ProfileImageUrl` (`profile_image_url`) to `Models/User.cs` and startup SQL auto-column guard in `Program.cs` (plus `wwwroot/uploads/avatars` creation).
+     - Created `DTOS/UpdateProfileDto.cs` (`UpdateProfileDto`, `UploadAvatarBase64Dto`) and updated `DTOS/ProductDto.cs` optional fields so product edit requests never fail validation.
+     - Updated `Controllers/UserController.cs`: added `PUT /api/users/profile/{id}`, `POST /api/users/upload-avatar-base64/{id}`, `POST /api/users/upload-avatar/{id}`, and `SaveUserAvatarAsync` helper, plus returned `profileImageUrl` in Register/Login/GetProfile/UpdateCourierInfo.
+     - Updated `Controllers/ProductController.cs`: included `SubCategoryId`, `AttributeId`, and `Owner.ProfileImageUrl` in `GetById` / `GetAll`, extracted `BuildValidatedAttributesAsync`, and enhanced `PUT /api/products/{id}` to replace/update dynamic product attributes alongside product fields.
+  3. **Frontend Updates (`routes.js`, `UserContext.js`, `LoginScreen.js`, `MyAddsScreen.js`, `AddProductScreen.js`, `ProfileScreen.js`, `VendorProfileScreen.js`, `ProductDetailScreen.js`)**:
+     - Added `/edit-product/:id` route in `routes.js`; wired `MyAddsScreen.js` Edit button to `/edit-product/:id` and added header `+ Add` shortcut to `/add-product`.
+     - Added full Edit Mode in `AddProductScreen.js` (preloads fields, subcategory, dynamic attributes, images, map coordinates/radius; safely removes/uploads images on Save; updates via `PUT /api/products/{id}`).
+     - Added `profileImage` state in `UserContext.js` + `LoginScreen.js`; added avatar picker & upload (`handlePickAvatar`), Edit Profile modal (`PUT /api/users/profile/{userId}`) in `ProfileScreen.js`; rendered owner/vendor avatars in `VendorProfileScreen.js` and `ProductDetailScreen.js`.
+  4. **Verification, Deployment & Documentation Files**:
+     - Verified backend build (`0 Error(s)`), local E2E checks (`GetById`, `UpdateProduct`, `UpdateProfile`, `UploadAvatarBase64`), and SmarterASP cloud deployment (`http://usmanzahoor505-001-site1.ftempurl.com/api/users/profile/1` -> `HTTP 200`).
+     - Created review file `updated_features_file_lines_list.txt` (exact filenames & verified line ranges) and group-member prompt file `group_members_work_prompt.txt` in project root.
+     - Built updated Release APK (`assembleRelease -x lint`) and pushed all changes to `origin/main`.

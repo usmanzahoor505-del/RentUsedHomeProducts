@@ -88,6 +88,7 @@ export const router = createMemoryRouter([
 
       { path: "guest-home", Component: GuestModeHomeScreen },
       { path: "product/:id", Component: ProductDetailScreen },
+      { path: "edit-product/:id", Component: AddProductScreen },
       { path: "booking/:id", Component: BookingScreen },
       { path: "booking-confirmation/:id", Component: BookingConfirmationScreen },
 

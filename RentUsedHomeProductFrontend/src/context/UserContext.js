@@ -17,11 +17,13 @@ export const UserProvider = ({ children }) => {
   const [isLoggedIn, setIsLoggedIn] = useState(true);
   const [token, setToken] = useState(null);
   const [userId, setUserId] = useState(14);
+  const [profileImage, setProfileImage] = useState(null);
 
   const logout = () => {
     setIsLoggedIn(false);
     setToken(null);
     setUserRole('Customer');
+    setProfileImage(null);
   };
 
   return (
@@ -55,6 +57,8 @@ export const UserProvider = ({ children }) => {
         setToken,
         userId,
         setUserId,
+        profileImage,
+        setProfileImage,
         logout,
       }}
     >

@@ -63,6 +63,7 @@ export default function LoginScreen() {
     setVehicleType,
     setVehiclePlate,
     setIsOnline,
+    setProfileImage,
   } = useUser();
 
   const [isLogin, setIsLogin] = useState(true);
@@ -142,6 +143,7 @@ export default function LoginScreen() {
       if (userData.isOnline !== undefined) {
         setIsOnline(userData.isOnline);
       }
+      setProfileImage(userData.profileImageUrl || null);
 
       // setIsLoggedIn last mein — ye state update baaqi sab ke baad
       setIsLoggedIn(true);

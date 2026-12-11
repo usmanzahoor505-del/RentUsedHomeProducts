@@ -97,9 +97,20 @@ export default function VendorProfileScreen() {
         {/* Vendor Info Card */}
         <View style={styles.card}>
           <View style={styles.vendorTop}>
-            <View style={[styles.vendorAvatar, { justifyContent: 'center', alignItems: 'center' }]}>
-              <User size={40} color="#9CA3AF" />
-            </View>
+            {vendorProfile.profileImageUrl ? (
+              <Image
+                source={{
+                  uri: vendorProfile.profileImageUrl.startsWith("/")
+                    ? `${IMAGE_BASE_URL}${vendorProfile.profileImageUrl}`
+                    : vendorProfile.profileImageUrl,
+                }}
+                style={styles.vendorAvatar}
+              />
+            ) : (
+              <View style={[styles.vendorAvatar, { justifyContent: 'center', alignItems: 'center' }]}>
+                <User size={40} color="#9CA3AF" />
+              </View>
+            )}
             <View style={styles.vendorBasicInfo}>
               <Text style={styles.vendorName}>{vendorProfile.username}</Text>
               <View style={styles.locationRow}>

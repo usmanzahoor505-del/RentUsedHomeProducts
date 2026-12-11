@@ -18,7 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 
 const { width } = Dimensions.get("window");
-import { useNavigate } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import {
   ArrowLeft,
   Upload,
@@ -37,7 +37,7 @@ import {
 import { launchImageLibrary } from "react-native-image-picker";
 import Slider from "@react-native-community/slider";
 import axios from "axios";
-import { API_URL } from "../utils/api";
+import { API_URL, IMAGE_BASE_URL } from "../utils/api";
 import { useUser } from "../context/UserContext";
 import LocationMapPicker from "../Components/LocationMapPicker";
 import { getCityCoords } from "../utils/locationUtils";
@@ -146,11 +146,15 @@ const pakistaniCities = [
 
 export default function AddProductScreen() {
   const navigate = useNavigate();
+  const { id: editProductId } = useParams();
+  const isEditMode = Boolean(editProductId);
   const { userId, userCity } = useUser();
   const initialCoords = getCityCoords(userCity);
 
   // Form State
   const [images, setImages] = useState([]);
+  const [removedImageIds, setRemovedImageIds] = useState([]);
+  const [loadingExisting, setLoadingExisting] = useState(isEditMode);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
@@ -190,14 +194,98 @@ export default function AddProductScreen() {
 
   React.useEffect(() => {
     fetchData();
-  }, []);
+  }, [editProductId]);
 
   const fetchData = async () => {
     try {
       const response = await axios.get(`${API_URL}/categories`);
       setCategories(response.data);
+
+      if (isEditMode && editProductId) {
+        await loadExistingProduct(editProductId);
+      }
     } catch (error) {
       console.error("Failed to fetch categories", error);
+    } finally {
+      setLoadingExisting(false);
+    }
+  };
+
+  const loadExistingProduct = async (productId) => {
+    try {
+      setLoadingExisting(true);
+      const res = await axios.get(`${API_URL}/products/${productId}`);
+      const p = res.data;
+      if (!p) return;
+
+      setTitle(p.title || "");
+      setDescription(p.description || "");
+      setPrice(p.pricePerDay != null ? String(p.pricePerDay) : "");
+      setCondition(p.condition != null ? Number(p.condition) : 8);
+      setAvailableImmediately((p.status || "Available") === "Available");
+
+      if (p.location) {
+        setLocationAddress(p.location);
+        const lowerLoc = p.location.toLowerCase();
+        const matchedCity = pakistaniCities.find((c) => lowerLoc.includes(c.toLowerCase()));
+        if (matchedCity) setSelectedCity(matchedCity);
+      }
+      if (p.latitude != null) setProductLat(Number(p.latitude));
+      if (p.longitude != null) setProductLng(Number(p.longitude));
+      if (p.radiusKm != null) setProductRadiusKm(Number(p.radiusKm));
+
+      const existingImgs = (p.images || []).map((img) => {
+        const rawUrl = img.imageUrl || "";
+        return {
+          imageId: img.imageId,
+          imageUrl: rawUrl,
+          uri: rawUrl.startsWith("/") ? `${IMAGE_BASE_URL}${rawUrl}` : rawUrl,
+          isPrimary: Boolean(img.isPrimary),
+          isExisting: true,
+        };
+      });
+      setImages(existingImgs);
+      setRemovedImageIds([]);
+
+      const catId = p.category?.categoryId;
+      const subCatId = p.subCategoryId;
+      if (catId) {
+        setSelectedCategory(catId);
+        const subRes = await axios.get(`${API_URL}/categories/sub/${catId}`).catch(() => ({ data: [] }));
+        const subs = subRes.data || [];
+        setSubCategories(subs);
+
+        const resolvedSubId = subCatId || subs[0]?.categoryId || null;
+        if (resolvedSubId) {
+          setSelectedSubCategoryId(resolvedSubId);
+          const matchedSub = subs.find((s) => (s.categoryId || s.attributeId) === resolvedSubId);
+          setSelectedSubCategoryName(matchedSub?.categoryName || matchedSub?.name || "");
+
+          const attrRes = await axios
+            .get(`${API_URL}/categoryattributes/bycategory/${resolvedSubId}`)
+            .catch(() => ({ data: [] }));
+          const attrs = attrRes.data || [];
+          setCategoryAttributes(attrs);
+
+          const prefilledAttrs = {};
+          (p.attributes || []).forEach((pa) => {
+            const match = attrs.find(
+              (a) =>
+                a.attributeId === pa.attributeId ||
+                a.name?.toLowerCase() === pa.attributeName?.toLowerCase()
+            );
+            if (match) {
+              prefilledAttrs[match.attributeId] = pa.value;
+            }
+          });
+          setSelectedAttributes(prefilledAttrs);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load existing product:", err);
+      Alert.alert("Error", "Could not load product details for editing.");
+    } finally {
+      setLoadingExisting(false);
     }
   };
 
@@ -317,6 +405,10 @@ export default function AddProductScreen() {
   };
 
   const removeImage = (index) => {
+    const target = images[index];
+    if (target?.isExisting && target.imageId) {
+      setRemovedImageIds((prev) => [...prev, target.imageId]);
+    }
     const newImages = [...images];
     newImages.splice(index, 1);
     setImages(newImages);
@@ -370,25 +462,41 @@ export default function AddProductScreen() {
         latitude:       productLat,
         longitude:      productLng,
         radiusKm:       productRadiusKm,
-        status:         "Available",
+        status:         availableImmediately ? "Available" : "Unavailable",
         attributes:     attributesPayload,
       };
 
-      console.log("=== Submitting Product ===", JSON.stringify(payload, null, 2));
+      console.log(`=== ${isEditMode ? "Updating" : "Submitting"} Product ===`, JSON.stringify(payload, null, 2));
 
-      // Step 1: Create product (with attributes atomically)
-      const res = await axios.post(`${API_URL}/products`, payload);
-      const productId = res.data?.productId;
+      let productId = editProductId ? parseInt(editProductId) : null;
+      if (isEditMode && productId) {
+        // Step 1 (Edit Mode): Update existing product fields & attributes
+        await axios.put(`${API_URL}/products/${productId}`, payload);
 
-      // Step 2: Upload images if any
+        // Delete any existing images the owner removed in edit mode
+        for (const imgId of removedImageIds) {
+          try {
+            await axios.delete(`${API_URL}/products/delete-image/${imgId}`);
+          } catch (delErr) {
+            console.warn(`Failed removing old image ${imgId}:`, delErr?.message);
+          }
+        }
+      } else {
+        // Step 1 (Add Mode): Create product (with attributes atomically)
+        const res = await axios.post(`${API_URL}/products`, payload);
+        productId = res.data?.productId;
+      }
+
+      // Step 2: Upload newly picked images if any
+      const newImagesToUpload = images.filter((img) => !img?.isExisting);
       let imageUploadSuccess = true;
       let imageUploadWarning = "";
 
-      if (images.length > 0 && productId) {
+      if (newImagesToUpload.length > 0 && productId) {
         let uploaded = false;
 
         // Pipeline 1: Base64 JSON Upload (Most reliable on Android, no content provider/permission quirks)
-        const base64List = images
+        const base64List = newImagesToUpload
           .map((item) => {
             if (typeof item === "object" && item.base64) {
               const mime = item.type || "image/jpeg";
@@ -416,7 +524,7 @@ export default function AddProductScreen() {
         // Pipeline 2: Multipart FormData fallback (if Base64 was not available or failed)
         if (!uploaded) {
           const formData = new FormData();
-          images.forEach((item, index) => {
+          newImagesToUpload.forEach((item, index) => {
             const rawUri = typeof item === "string" ? item : item.uri;
             let uploadUri = rawUri;
             if (Platform.OS === "android" && !uploadUri.startsWith("content://") && !uploadUri.startsWith("file://")) {
@@ -473,17 +581,19 @@ export default function AddProductScreen() {
         }
       }
 
-      if (images.length > 0 && !imageUploadSuccess) {
+      if (newImagesToUpload.length > 0 && !imageUploadSuccess) {
         Alert.alert(
-          "⚠️ Product Created (Image Notice)",
-          `Product was listed successfully, but images could not be uploaded (${imageUploadWarning}).\n\nPlease check server connection.`,
-          [{ text: "OK", onPress: () => navigate("/home") }]
+          isEditMode ? "⚠️ Product Updated (Image Notice)" : "⚠️ Product Created (Image Notice)",
+          `Product details were saved, but new images could not be uploaded (${imageUploadWarning}).`,
+          [{ text: "OK", onPress: () => navigate(isEditMode ? "/my-adds" : "/home") }]
         );
       } else {
         Alert.alert(
           "✅ Success!",
-          "Your product has been listed successfully with images!",
-          [{ text: "OK", onPress: () => navigate("/home") }]
+          isEditMode
+            ? "Your product has been updated successfully!"
+            : "Your product has been listed successfully with images!",
+          [{ text: "OK", onPress: () => navigate(isEditMode ? "/my-adds" : "/home") }]
         );
       }
     } catch (error) {
@@ -503,7 +613,7 @@ export default function AddProductScreen() {
           <TouchableOpacity style={styles.backBtn} onPress={() => navigate(-1)}>
             <ArrowLeft size={24} color="#111827" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Add Product</Text>
+          <Text style={styles.headerTitle}>{isEditMode ? "Edit Product" : "Add Product"}</Text>
         </View>
 
         {/* Category Selection */}
@@ -529,7 +639,12 @@ export default function AddProductScreen() {
         </ScrollView>
       </View>
 
-      {!selectedCategory ? (
+      {loadingExisting ? (
+        <View style={styles.emptyState}>
+          <ActivityIndicator size="large" color="#9333EA" />
+          <Text style={[styles.emptyDesc, { marginTop: 12 }]}>Loading product details...</Text>
+        </View>
+      ) : !selectedCategory ? (
         <View style={styles.emptyState}>
           <View style={styles.emptyIconBox}>
             <Package size={48} color="#9333EA" />
@@ -882,7 +997,9 @@ export default function AddProductScreen() {
             {isSubmitting ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.submitBtnText}>Submit Listing</Text>
+              <Text style={styles.submitBtnText}>
+                {isEditMode ? "Update Product" : "Submit Listing"}
+              </Text>
             )}
           </TouchableOpacity>
         </ScrollView>
@@ -913,7 +1030,7 @@ export default function AddProductScreen() {
           }
         }}
         mode="select"
-        autoLocate={true}
+        autoLocate={!isEditMode}
       />
     </SafeAreaView>
   );

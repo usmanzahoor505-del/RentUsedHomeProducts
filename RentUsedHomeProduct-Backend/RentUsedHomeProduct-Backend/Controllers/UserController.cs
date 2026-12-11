@@ -20,11 +20,13 @@ namespace RentUsedHomeProduct_Backend.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IConfiguration _configuration;
+        private readonly IWebHostEnvironment _env;
 
-        public UsersController(AppDbContext context, IConfiguration configuration)
+        public UsersController(AppDbContext context, IConfiguration configuration, IWebHostEnvironment env)
         {
             _context = context;
             _configuration = configuration;
+            _env = env;
         }
 
         // =====================
@@ -80,7 +82,8 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     role = user.Role,
                     vehicleType = user.VehicleType,
                     vehiclePlate = user.VehiclePlate,
-                    isOnline = user.IsOnline
+                    isOnline = user.IsOnline,
+                    profileImageUrl = user.ProfileImageUrl
                 });
             }
             catch (Exception ex)
@@ -144,7 +147,8 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     role = user.Role ?? "Customer",
                     vehicleType = user.VehicleType,
                     vehiclePlate = user.VehiclePlate,
-                    isOnline = user.IsOnline
+                    isOnline = user.IsOnline,
+                    profileImageUrl = user.ProfileImageUrl
                 });
             }
             catch (Exception ex)
@@ -175,6 +179,11 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     u.Email,
                     u.City,
                     u.PhoneNo,
+                    u.CNIC,
+                    u.Role,
+                    u.VehicleType,
+                    u.VehiclePlate,
+                    u.ProfileImageUrl,
                     u.AvgOwnerRating,
                     u.AvgRenterRating,
                     // Reviews as Owner (feedback for their products)
@@ -288,7 +297,162 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 vehiclePlate = user.VehiclePlate,
                 isOnline = user.IsOnline,
                 currentLatitude = user.CurrentLatitude,
-                currentLongitude = user.CurrentLongitude
+                currentLongitude = user.CurrentLongitude,
+                profileImageUrl = user.ProfileImageUrl
+            });
+        }
+
+        // =====================
+        // UPDATE USER PROFILE
+        // PUT: api/users/profile/1
+        // =====================
+        [HttpPut("profile/{id}")]
+        public async Task<IActionResult> UpdateProfile(int id, [FromBody] UpdateProfileDto dto)
+        {
+            var user = await _context.Users.FindAsync(id);
+            if (user == null)
+                return NotFound(new { message = "User not found!" });
+
+            if (!string.IsNullOrWhiteSpace(dto.Username))
+                user.Username = dto.Username.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.PhoneNo))
+                user.PhoneNo = dto.PhoneNo.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.City))
+                user.City = dto.City.Trim();
+            if (dto.CNIC != null)
+                user.CNIC = string.IsNullOrWhiteSpace(dto.CNIC) ? null : dto.CNIC.Trim();
+
+            if (string.Equals(user.Role, "Courier", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(dto.VehicleType))
+                    user.VehicleType = dto.VehicleType.Trim();
+                if (dto.VehiclePlate != null)
+                    user.VehiclePlate = dto.VehiclePlate.Trim().ToUpper();
+            }
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Profile updated successfully!",
+                userId = user.UserId,
+                username = user.Username,
+                email = user.Email,
+                city = user.City,
+                phoneNo = user.PhoneNo,
+                cnic = user.CNIC,
+                role = user.Role,
+                vehicleType = user.VehicleType,
+                vehiclePlate = user.VehiclePlate,
+                profileImageUrl = user.ProfileImageUrl
+            });
+        }
+
+        // =====================
+        // UPLOAD PROFILE PICTURE (BASE64)
+        // POST: api/users/upload-avatar-base64/1
+        // =====================
+        [HttpPost("upload-avatar-base64/{id}")]
+        [DisableRequestSizeLimit]
+        public async Task<IActionResult> UploadAvatarBase64(int id, [FromBody] UploadAvatarBase64Dto dto)
+        {
+            var user = await _context.Users.FindAsync(id);
+            if (user == null)
+                return NotFound(new { message = "User not found!" });
+
+            if (string.IsNullOrWhiteSpace(dto?.ImageBase64))
+                return BadRequest(new { message = "No image data provided!" });
+
+            string extension = ".jpg";
+            string base64Data = dto.ImageBase64.Trim();
+
+            if (base64Data.Contains(","))
+            {
+                var parts = base64Data.Split(',', 2);
+                var header = parts[0].ToLower();
+                base64Data = parts[1];
+
+                if (header.Contains("image/png")) extension = ".png";
+                else if (header.Contains("image/webp")) extension = ".webp";
+            }
+
+            byte[] imageBytes;
+            try
+            {
+                imageBytes = Convert.FromBase64String(base64Data);
+            }
+            catch
+            {
+                return BadRequest(new { message = "Invalid base64 image format!" });
+            }
+
+            if (imageBytes.Length == 0)
+                return BadRequest(new { message = "Image file is empty!" });
+
+            return await SaveUserAvatarAsync(user, imageBytes, extension);
+        }
+
+        // =====================
+        // UPLOAD PROFILE PICTURE (MULTIPART FORM)
+        // POST: api/users/upload-avatar/1
+        // =====================
+        [HttpPost("upload-avatar/{id}")]
+        [DisableRequestSizeLimit]
+        public async Task<IActionResult> UploadAvatarForm(int id, IFormFile? avatar = null)
+        {
+            var user = await _context.Users.FindAsync(id);
+            if (user == null)
+                return NotFound(new { message = "User not found!" });
+
+            var file = avatar ?? Request.Form.Files.FirstOrDefault();
+            if (file == null || file.Length == 0)
+                return BadRequest(new { message = "No avatar image uploaded!" });
+
+            var extension = Path.GetExtension(file.FileName)?.ToLower();
+            if (extension != ".jpg" && extension != ".jpeg" && extension != ".png" && extension != ".webp")
+            {
+                extension = ".jpg";
+            }
+
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms);
+            return await SaveUserAvatarAsync(user, ms.ToArray(), extension);
+        }
+
+        private async Task<IActionResult> SaveUserAvatarAsync(User user, byte[] imageBytes, string extension)
+        {
+            var webRoot = !string.IsNullOrEmpty(_env.WebRootPath)
+                ? _env.WebRootPath
+                : Path.Combine(_env.ContentRootPath, "wwwroot");
+
+            var avatarFolder = Path.Combine(webRoot, "uploads", "avatars");
+            if (!Directory.Exists(avatarFolder))
+            {
+                Directory.CreateDirectory(avatarFolder);
+            }
+
+            // Delete old uploaded avatar file if present
+            if (!string.IsNullOrWhiteSpace(user.ProfileImageUrl) &&
+                user.ProfileImageUrl.StartsWith("/uploads/avatars/", StringComparison.OrdinalIgnoreCase))
+            {
+                var oldPath = Path.Combine(webRoot, user.ProfileImageUrl.TrimStart('/'));
+                if (System.IO.File.Exists(oldPath))
+                {
+                    try { System.IO.File.Delete(oldPath); } catch { }
+                }
+            }
+
+            var fileName = $"user_{user.UserId}_{Guid.NewGuid():N}{extension}";
+            var filePath = Path.Combine(avatarFolder, fileName);
+            await System.IO.File.WriteAllBytesAsync(filePath, imageBytes);
+
+            user.ProfileImageUrl = $"/uploads/avatars/{fileName}";
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Profile picture updated successfully!",
+                profileImageUrl = user.ProfileImageUrl
             });
         }
 

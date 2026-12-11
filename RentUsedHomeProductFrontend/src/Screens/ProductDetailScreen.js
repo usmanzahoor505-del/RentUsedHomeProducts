@@ -316,11 +316,22 @@ export default function ProductDetailScreen() {
             onPress={() => product.owner?.userId && navigate("/vendor/" + product.owner.userId)}
           >
             <View style={styles.ownerInfo}>
-              <View style={[styles.avatar, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#F3F4F6' }]}>
-                <Text style={{ fontSize: 20, color: '#6B7280' }}>
-                  {product.owner?.username?.[0]?.toUpperCase() || "U"}
-                </Text>
-              </View>
+              {product.owner?.profileImageUrl ? (
+                <Image
+                  source={{
+                    uri: product.owner.profileImageUrl.startsWith("/")
+                      ? `${IMAGE_BASE_URL}${product.owner.profileImageUrl}`
+                      : product.owner.profileImageUrl,
+                  }}
+                  style={styles.avatar}
+                />
+              ) : (
+                <View style={[styles.avatar, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#F3F4F6' }]}>
+                  <Text style={{ fontSize: 20, color: '#6B7280' }}>
+                    {product.owner?.username?.[0]?.toUpperCase() || "U"}
+                  </Text>
+                </View>
+              )}
               <View style={{ flex: 1 }}>
                 <Text style={styles.ownerName} numberOfLines={1}>{product.owner?.username || "Vendor"}</Text>
                 <View style={styles.ownerRating}>

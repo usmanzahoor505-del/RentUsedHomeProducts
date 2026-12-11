@@ -56,6 +56,9 @@ namespace RentUsedHomeProduct_Backend.Models
 
         [Column("last_location_updated")]
         public DateTime? LastLocationUpdated { get; set; }
+
+        [Column("profile_image_url")]
+        public string? ProfileImageUrl { get; set; }
     }
 
 }

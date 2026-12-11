@@ -16,7 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigate } from "react-router";
 import { 
   ArrowLeft, Package, Clock, CheckCircle, Star, User, 
-  ChevronRight, AlertCircle, Edit, Trash2, XCircle, RotateCcw 
+  ChevronRight, AlertCircle, Edit, Trash2, XCircle, RotateCcw, Plus 
 } from "lucide-react-native";
 import axios from "axios";
 import { API_URL, IMAGE_BASE_URL } from "../utils/api";
@@ -201,7 +201,7 @@ export default function MyAddsScreen() {
         </View>
         
         <View style={styles.cardFooter}>
-          <TouchableOpacity style={styles.footerAction} onPress={() => Alert.alert("Coming Soon", "Edit feature is being finalized.")}>
+          <TouchableOpacity style={styles.footerAction} onPress={() => navigate("/edit-product/" + item.id)}>
             <Edit size={16} color="#4B5563" />
             <Text style={styles.footerActionText}>Edit</Text>
           </TouchableOpacity>
@@ -393,6 +393,14 @@ export default function MyAddsScreen() {
             <ArrowLeft size={24} color="#111827" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>My Dashboard</Text>
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => navigate("/add-product")}
+            activeOpacity={0.8}
+          >
+            <Plus size={16} color="#FFFFFF" />
+            <Text style={styles.addBtnText}>Add</Text>
+          </TouchableOpacity>
         </View>
         
         {/* Horizontally Scrollable Tabs (Fits all 5 tabs cleanly on 360dp screens!) */}
@@ -532,9 +540,24 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   headerTitle: {
+    flex: 1,
     fontSize: 20,
     fontWeight: "bold",
     color: "#111827",
+  },
+  addBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#9333EA",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    gap: 4,
+  },
+  addBtnText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
   },
   tabsContainer: {
     flexDirection: "row",

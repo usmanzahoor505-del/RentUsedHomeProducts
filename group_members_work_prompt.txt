@@ -1,0 +1,93 @@
+================================================================================
+GROUP MEMBERS WORK PROMPT — EASYRENT NEW FEATURES & API INTEGRATION
+================================================================================
+
+Copy and share the prompt below with your group members (or paste into their IDE/AI assistant) so everyone stays synced with the newly added Product Update, Profile Update, and Profile Picture functionality.
+
+--------------------------------------------------------------------------------
+PROMPT TO SHARE WITH GROUP MEMBERS:
+--------------------------------------------------------------------------------
+
+Hey team! We just added 3 new features to both the EasyRent .NET 8 Backend (also deployed on SmarterASP) and our React Native Frontend:
+1. Owner Add & Edit Product (update existing product details, category/subcategory, dynamic attributes, location/radius, status, and add/remove product photos)
+2. User / Owner Update Profile (edit name, phone number, city, CNIC, and courier vehicle type/plate)
+3. User Profile Picture Upload & Display (upload avatar from phone gallery and show it on Profile, Product Details, and Owner/Vendor Profile screens)
+
+Please integrate / sync the same changes cleanly in your frontend branch/platform (iOS / Android) using the exact backend API contract below:
+
+### Database Update (Automatic on Backend Startup)
+- Table `Users` now has nullable column `profile_image_url NVARCHAR(500) NULL`.
+- Uploaded profile pictures are stored under `/uploads/avatars/<filename>` (served statically just like `/uploads/products/<filename>`).
+
+### Backend API Endpoints to Use
+
+1. **Product Add & Edit (Owner)**
+   - `GET /api/products/{productId}`
+     - Now also returns `subCategoryId`, `owner.profileImageUrl`, and `attributes[].attributeId`.
+   - `PUT /api/products/{productId}`
+     - Body (JSON):
+       ```json
+       {
+         "title": "...",
+         "description": "...",
+         "userId": 1,
+         "categoryId": 91,
+         "subCategoryId": 101,
+         "condition": 9,
+         "pricePerDay": 1200,
+         "status": "Available",
+         "location": "Saddar, Rawalpindi",
+         "latitude": 33.5973,
+         "longitude": 73.0479,
+         "radiusKm": 5,
+         "attributes": [
+           { "attributeId": 12, "attributeName": "Brand", "value": "HP" }
+         ]
+       }
+       ```
+     - Replaces product attributes when `attributes` is sent and sets `status` (`"Available"` / `"Unavailable"`).
+   - Removing an old image during Edit: `DELETE /api/products/delete-image/{imageId}`
+   - Adding new images during Add/Edit:
+     - Primary: `POST /api/products/upload-base64-images/{productId}` with `{ "images": ["data:image/jpeg;base64,..."] }`
+     - Fallback: `POST /api/products/upload-images/{productId}` (`multipart/form-data` field `images`)
+
+2. **Profile Get & Update**
+   - `POST /api/users/login` & `POST /api/users/register` now include `profileImageUrl`.
+   - `GET /api/users/profile/{userId}` now includes `cnic`, `role`, `vehicleType`, `vehiclePlate`, and `profileImageUrl`.
+   - `PUT /api/users/profile/{userId}`
+     - Body (JSON):
+       ```json
+       {
+         "username": "Usman Zahoor",
+         "phoneNo": "0300-5123456",
+         "city": "Rawalpindi",
+         "cnic": "37405-1234567-1",
+         "vehicleType": "Motorcycle",
+         "vehiclePlate": "RWP-1234"
+       }
+       ```
+       (`vehicleType` & `vehiclePlate` are applied automatically when `role === "Courier"`.)
+
+3. **Profile Picture Upload**
+   - Base64 (recommended for mobile):
+     `POST /api/users/upload-avatar-base64/{userId}`
+     Body: `{ "imageBase64": "data:image/jpeg;base64,..." }`
+     Response: `{ "message": "Profile picture updated successfully!", "profileImageUrl": "/uploads/avatars/user_1_xxx.jpg" }`
+   - Multipart fallback:
+     `POST /api/users/upload-avatar/{userId}` (`multipart/form-data` field name `avatar`)
+
+### Frontend UI Requirements Checklist
+- **My Dashboard / My Listings (`MyAddsScreen`)**:
+  - Add an **"+ Add"** button in the header navigating to Add Product (`/add-product`).
+  - Wire every product card's **Edit** button to navigate to Edit Product (`/edit-product/{productId}`) instead of showing a "Coming Soon" alert.
+- **Add / Edit Product Screen (`AddProductScreen`)**:
+  - Support an optional route parameter `id` (`/edit-product/:id`).
+  - In Edit Mode: pre-fill all fields, category/subcategory, attributes, map location (without auto-overwriting via GPS unless tapped), and existing photos; delete removed existing photos on save and upload newly picked photos; submit via `PUT /api/products/{id}`.
+- **Profile Screen (`ProfileScreen`)**:
+  - Make the profile avatar / camera icon tappable to pick a photo from the gallery and upload to `/users/upload-avatar-base64/{userId}` (falling back to `/users/upload-avatar/{userId}`).
+  - Display `IMAGE_BASE_URL + profileImageUrl` (with fallback to UI Avatars / initials).
+  - Add an **Edit Profile** button + modal/form to update Name, Phone, City, CNIC (and Courier vehicle fields if role is Courier) via `PUT /api/users/profile/{userId}`, syncing global user context state immediately.
+- **Vendor / Owner Display (`ProductDetailScreen`, `VendorProfileScreen`)**:
+  - Render `owner.profileImageUrl` / `vendorProfile.profileImageUrl` (`IMAGE_BASE_URL + path`) when available.
+
+================================================================================

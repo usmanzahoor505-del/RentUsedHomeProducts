@@ -1,0 +1,109 @@
+================================================================================
+EASYRENT - UPDATED FEATURES REVIEW LIST (FILES & EXACT LINE NUMBERS)
+Updated Date: 2026-12-11
+Tasks Included:
+  1. Owner Add & Update Product (Full Fields, Attributes & Images)
+  2. User / Owner Update Profile Details (Name, Phone, City, CNIC, Vehicle Info)
+  3. User Profile Picture Upload & Display Across Screens
+================================================================================
+
+--------------------------------------------------------------------------------
+PART A: BACKEND CHANGES (.NET 8 API + SQL Server)
+--------------------------------------------------------------------------------
+
+1. File: RentUsedHomeProduct-Backend\RentUsedHomeProduct-Backend\Models\User.cs
+   - Line 59 to Line 62:
+     Added nullable `ProfileImageUrl` mapped to database column `profile_image_url`.
+
+2. File: RentUsedHomeProduct-Backend\RentUsedHomeProduct-Backend\DTOS\UpdateProfileDto.cs
+   - Line 1 to Line 17 (New File):
+     - Line 3 to Line 11: `UpdateProfileDto` (Username, PhoneNo, City, CNIC, VehicleType, VehiclePlate).
+     - Line 13 to Line 16: `UploadAvatarBase64Dto` (`ImageBase64` string).
+
+3. File: RentUsedHomeProduct-Backend\RentUsedHomeProduct-Backend\DTOS\ProductDto.cs
+   - Line 5 to Line 21:
+     Made `Description`, `SubCategoryId` (`int?`), `Status`, `Location`, and `Attributes` (`List<ProductAttributeValueDto>?`) safely optional/nullable so updating a product without re-picking attributes or optional text does not trigger 400 validation errors.
+
+4. File: RentUsedHomeProduct-Backend\RentUsedHomeProduct-Backend\Program.cs
+   - Line 66 to Line 89:
+     - Line 66 to Line 70: Automatically creates `wwwroot/uploads/avatars` directory alongside `wwwroot/uploads/products`.
+     - Line 74 to Line 89: Auto-runs SQL check on startup (`IF COL_LENGTH('Users', 'profile_image_url') IS NULL ALTER TABLE [Users] ADD [profile_image_url] NVARCHAR(500) NULL;`) so both local and cloud databases stay compatible without manual schema steps.
+
+5. File: RentUsedHomeProduct-Backend\RentUsedHomeProduct-Backend\Controllers\UserController.cs
+   - Line 21 to Line 30: Injected `IWebHostEnvironment _env` into `UsersController` for saving/replacing avatar files.
+   - Line 85 to Line 87: Included `profileImageUrl` in `Register` JSON response.
+   - Line 150 to Line 152: Included `profileImageUrl` in `Login` JSON response.
+   - Line 170 to Line 207: Updated `GET /api/users/profile/{id}` (`GetProfile`) to also return `CNIC`, `Role`, `VehicleType`, `VehiclePlate`, and `ProfileImageUrl`.
+   - Line 301: Included `profileImageUrl` in `UpdateCourierInfo` response.
+   - Line 306 to Line 349: Added `PUT /api/users/profile/{id}` (`UpdateProfile`) to update `Username`, `PhoneNo`, `City`, `CNIC` (and `VehicleType` / `VehiclePlate` for Courier accounts).
+   - Line 351 to Line 393: Added `POST /api/users/upload-avatar-base64/{id}` (`UploadAvatarBase64`) for base64 profile picture upload (recommended for React Native Android/iOS).
+   - Line 395 to Line 420: Added `POST /api/users/upload-avatar/{id}` (`UploadAvatarForm`) multipart file upload fallback.
+   - Line 422 to Line 457: Shared helper `SaveUserAvatarAsync(...)` — deletes old avatar file in `wwwroot/uploads/avatars`, writes new image file, and saves `/uploads/avatars/<filename>` into `Users.profile_image_url`.
+
+6. File: RentUsedHomeProduct-Backend\RentUsedHomeProduct-Backend\Controllers\ProductController.cs
+   - Line 81 to Line 89 & Line 242 to Line 249: Included `SubCategoryId` and `Owner.ProfileImageUrl` in `GET /api/products` and `GET /api/products/{id}`.
+   - Line 255 to Line 260: Included `AttributeId = pav.CategoryAttributeId` inside `GET /api/products/{id}` `Attributes` so Edit Product pre-fills dynamic attributes accurately.
+   - Line 317: Returned `product.SubCategoryId` in the final response of `GET /api/products/{id}`.
+   - Line 450 & Line 461 to Line 464: Updated `Create` (`POST /api/products`) to use `BuildValidatedAttributesAsync(dto)` helper.
+   - Line 670 to Line 726: Updated `PUT /api/products/{id}` (`Update`) to update product details (`Title`, `Description`, `CategoryId`, `SubCategoryId`, `Condition`, `PricePerDay`, `Status`, `Location`, `Latitude`, `Longitude`, `RadiusKm`) AND replace/update `Product_Attribute_Values` cleanly via `BuildValidatedAttributesAsync(dto)`.
+   - Line 728 to Line 762: Added shared helper `BuildValidatedAttributesAsync(ProductDto dto)` used by both `Create` and `Update`.
+
+--------------------------------------------------------------------------------
+PART B: FRONTEND CHANGES (React Native App)
+--------------------------------------------------------------------------------
+
+7. File: RentUsedHomeProductFrontend\routes.js
+   - Line 91: Added `{ path: "edit-product/:id", Component: AddProductScreen }` route for updating existing owner products.
+
+8. File: RentUsedHomeProductFrontend\src\context\UserContext.js
+   - Line 20: Added `[profileImage, setProfileImage] = useState(null)` state.
+   - Line 26: Reset `setProfileImage(null)` on `logout()`.
+   - Line 60 to Line 61: Exported `profileImage` and `setProfileImage` from `UserContext.Provider`.
+
+9. File: RentUsedHomeProductFrontend\src\Screens\LoginScreen.js
+   - Line 66: Destructured `setProfileImage` from `useUser()`.
+   - Line 146: Stored `userData.profileImageUrl` into `UserContext` on login/registration.
+
+10. File: RentUsedHomeProductFrontend\src\Screens\MyAddsScreen.js
+    - Line 19: Imported `Plus` icon from `lucide-react-native`.
+    - Line 204: Replaced `"Coming Soon"` alert on each listing's **Edit** button with `navigate("/edit-product/" + item.id)`.
+    - Line 396 to Line 403 & Line 545 to Line 563: Added top-right **"+ Add"** button in the `My Dashboard` header (`navigate("/add-product")`) so owners can jump straight into adding products from My Dashboard.
+
+11. File: RentUsedHomeProductFrontend\src\Screens\AddProductScreen.js
+    - Line 21 & Line 40: Imported `useParams` and `IMAGE_BASE_URL`.
+    - Line 149 to Line 156: Added `editProductId`, `isEditMode`, `removedImageIds`, and `loadingExisting` state.
+    - Line 199 to Line 282: Added `loadExistingProduct(productId)` to fetch `GET /api/products/{id}`, pre-fill title, description, price, condition, availability status, city, map coordinates & radius, existing product images, category, subcategory, and existing dynamic attribute values.
+    - Line 407 to Line 415: Updated `removeImage(index)` so deleting an already-saved image queues its `imageId` in `removedImageIds` (only deleted on server when the user taps Update).
+    - Line 453 to Line 598: Updated `handleSubmit` to support both **Update Product** (`PUT /api/products/{id}`, delete removed images via `DELETE /api/products/delete-image/{imageId}`, upload newly added images only) and **Add Product** (`POST /api/products`, upload all images).
+    - Line 616: Dynamic header title (`"Edit Product"` vs `"Add Product"`).
+    - Line 642 to Line 647: Added loading spinner state (`loadingExisting`) while fetching product data for Edit Mode.
+    - Line 1000 to Line 1002: Dynamic submit button label (`"Update Product"` vs `"Submit Listing"`).
+    - Line 1033: Passed `autoLocate={!isEditMode}` to `<LocationMapPicker>` so editing an existing product keeps its pinned location unless the user taps GPS.
+
+12. File: RentUsedHomeProductFrontend\src\Screens\ProfileScreen.js
+    - Line 1 to Line 90: Imported `Camera`, `Edit3`, `X`, `launchImageLibrary`, `IMAGE_BASE_URL`, `PAKISTANI_CITIES`, added profile edit modal & avatar upload states + `UserContext` setters.
+    - Line 103: Synced fetched `profileImageUrl` into `UserContext`.
+    - Line 112 to Line 177: Added `openEditProfileModal()` and `handleSaveProfile()` (`PUT /api/users/profile/{userId}`) updating SQL Server + `UserContext` (`userName`, `userPhone`, `userCity`, `userCnic`, courier `vehicleType`/`vehiclePlate`).
+    - Line 179 to Line 258: Added `handlePickAvatar()` (`launchImageLibrary`, uploads base64 via `POST /api/users/upload-avatar-base64/{userId}` with multipart FormData `/users/upload-avatar/{userId}` fallback, and updates state immediately).
+    - Line 303 to Line 355: Displayed uploaded `profileImageUrl` (`IMAGE_BASE_URL + rawAvatar`, fallback to `ui-avatars.com`), added **Edit Profile** header pill button (`onPress={openEditProfileModal}`), and made avatar + Camera button clickable (`onPress={handlePickAvatar}`).
+    - Line 389: Added inline `"Edit"` link on the Contact Information card header.
+    - Line 446 to Line 553: Added the full **Update Profile Modal** (Name, Phone, City selector chips + text input, CNIC, and Courier vehicle fields when role is Courier).
+    - Line 581 to Line 601 & Line 801 to Line 896: Added header button, inline link, and Edit Profile Modal styles.
+
+13. File: RentUsedHomeProductFrontend\src\Screens\VendorProfileScreen.js
+    - Line 100 to Line 113: Displayed `vendorProfile.profileImageUrl` (`IMAGE_BASE_URL + ...`) on the public Owner/Vendor Profile screen when present (falling back to default `User` icon).
+
+14. File: RentUsedHomeProductFrontend\src\Screens\ProductDetailScreen.js
+    - Line 319 to Line 334: Displayed `product.owner.profileImageUrl` (`IMAGE_BASE_URL + ...`) in the Owner card on Product Detail (falling back to initial letter badge).
+
+================================================================================
+VERIFICATION SUMMARY
+================================================================================
+- Backend build (`dotnet build -c Release`): 0 Error(s)
+- End-to-End API checks against local .NET 8 server (port 5269):
+  - GET /api/products/{id}: returned subCategoryId=111, attrCount=5
+  - PUT /api/products/{id}: "Product updated successfully!" (price & attributes updated)
+  - PUT /api/users/profile/{id}: "Profile updated successfully!" (username/details updated)
+  - POST /api/users/upload-avatar-base64/{id}: returned /uploads/avatars/... and fetched HTTP 200
+- Backend also deployed to SmarterASP cloud (msdeploy sync completed).
+================================================================================

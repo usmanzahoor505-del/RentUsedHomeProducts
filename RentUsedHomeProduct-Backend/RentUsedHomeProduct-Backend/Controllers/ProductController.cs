@@ -78,12 +78,14 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     p.Longitude,
                     p.RadiusKm,
                     p.AvgRating,
+                    p.SubCategoryId,
                     Owner = new
                     {
                         p.User.UserId,
                         p.User.Username,
                         p.User.City,
-                        p.User.PhoneNo
+                        p.User.PhoneNo,
+                        p.User.ProfileImageUrl
                     },
                     Category = new
                     {
@@ -92,6 +94,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     },
                     Attributes = p.ProductAttributeValues.Select(pav => new
                     {
+                        AttributeId = pav.CategoryAttributeId,
                         AttributeName = pav.CategoryAttribute.Name,
                         AttributeType = pav.CategoryAttribute.Type,
                         pav.Value
@@ -235,12 +238,14 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     p.Longitude,
                     p.RadiusKm,
                     p.AvgRating,
+                    p.SubCategoryId,
                     Owner = new
                     {
                         p.User.UserId,
                         p.User.Username,
                         p.User.City,
-                        p.User.PhoneNo
+                        p.User.PhoneNo,
+                        p.User.ProfileImageUrl
                     },
                     Category = new
                     {
@@ -249,6 +254,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                     },
                     Attributes = p.ProductAttributeValues.Select(pav => new
                     {
+                        AttributeId = pav.CategoryAttributeId,
                         AttributeName = pav.CategoryAttribute.Name,
                         AttributeType = pav.CategoryAttribute.Type,
                         pav.Value
@@ -309,6 +315,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 product.Longitude,
                 product.RadiusKm,
                 product.AvgRating,
+                product.SubCategoryId,
                 ReviewCount = reviewCount,
                 Reviews = reviews,
                 UpcomingBookings = upcomingBookings,
@@ -441,10 +448,10 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 Description = dto.Description,
                 UserId = dto.UserId,
                 CategoryId = dto.CategoryId,
-                SubCategoryId = dto.SubCategoryId, // Saved here
+                SubCategoryId = (dto.SubCategoryId.HasValue && dto.SubCategoryId.Value > 0) ? dto.SubCategoryId.Value : dto.CategoryId, // Saved here
                 Condition = dto.Condition,
                 PricePerDay = dto.PricePerDay,
-                Status = dto.Status,
+                Status = string.IsNullOrWhiteSpace(dto.Status) ? "Available" : dto.Status,
                 Location = dto.Location,
                 Latitude = dto.Latitude,
                 Longitude = dto.Longitude,
@@ -453,34 +460,7 @@ namespace RentUsedHomeProduct_Backend.Controllers
 
             if (dto.Attributes != null && dto.Attributes.Any())
             {
-                var validAttrIds = await _context.CategoryAttributes.Select(ca => ca.AttributeId).ToListAsync();
-                product.ProductAttributeValues = new List<ProductAttributeValue>();
-
-                foreach (var a in dto.Attributes)
-                {
-                    int attrId = a.AttributeId;
-                    if (!validAttrIds.Contains(attrId))
-                    {
-                        // Fallback: match by name and SubCategoryId / CategoryId
-                        var match = await _context.CategoryAttributes
-                            .FirstOrDefaultAsync(ca => ca.Name.ToLower() == a.AttributeName.ToLower() && 
-                                                      (ca.CategoryId == dto.SubCategoryId || ca.CategoryId == dto.CategoryId));
-                        if (match != null)
-                        {
-                            attrId = match.AttributeId;
-                        }
-                    }
-
-                    if (validAttrIds.Contains(attrId))
-                    {
-                        product.ProductAttributeValues.Add(new ProductAttributeValue
-                        {
-                            CategoryAttributeId = attrId,
-                            AttributeName = a.AttributeName ?? "Attribute",
-                            Value = a.Value ?? ""
-                        });
-                    }
-                }
+                product.ProductAttributeValues = await BuildValidatedAttributesAsync(dto);
             }
 
             _context.Products.Add(product);
@@ -692,7 +672,9 @@ namespace RentUsedHomeProduct_Backend.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(int id, ProductDto dto)
         {
-            var product = await _context.Products.FindAsync(id);
+            var product = await _context.Products
+                .Include(p => p.ProductAttributeValues)
+                .FirstOrDefaultAsync(p => p.ProductId == id);
             if (product == null)
                 return NotFound(new { message = "Product not found!" });
 
@@ -703,11 +685,12 @@ namespace RentUsedHomeProduct_Backend.Controllers
             product.Title = dto.Title;
             product.Description = dto.Description;
             product.CategoryId = dto.CategoryId;
-            if (dto.SubCategoryId > 0)
-                product.SubCategoryId = dto.SubCategoryId;
+            if (dto.SubCategoryId.HasValue && dto.SubCategoryId.Value > 0)
+                product.SubCategoryId = dto.SubCategoryId.Value;
             product.Condition = dto.Condition;
             product.PricePerDay = dto.PricePerDay;
-            product.Status = dto.Status;
+            if (!string.IsNullOrWhiteSpace(dto.Status))
+                product.Status = dto.Status;
             if (!string.IsNullOrEmpty(dto.Location))
                 product.Location = dto.Location;
             if (dto.Latitude.HasValue)
@@ -717,6 +700,21 @@ namespace RentUsedHomeProduct_Backend.Controllers
             if (dto.RadiusKm.HasValue)
                 product.RadiusKm = dto.RadiusKm;
 
+            if (dto.Attributes != null)
+            {
+                if (product.ProductAttributeValues != null && product.ProductAttributeValues.Any())
+                {
+                    _context.Product_Attribute_Values.RemoveRange(product.ProductAttributeValues);
+                }
+
+                var updatedAttrs = await BuildValidatedAttributesAsync(dto);
+                foreach (var attr in updatedAttrs)
+                {
+                    attr.ProductId = product.ProductId;
+                    _context.Product_Attribute_Values.Add(attr);
+                }
+            }
+
             await _context.SaveChangesAsync();
 
             if (product.Status == "Available")
@@ -724,7 +722,43 @@ namespace RentUsedHomeProduct_Backend.Controllers
                 await WishlistMatcher.NotifyMatchingWishlistsForProductAsync(_context, product.ProductId);
             }
 
-            return Ok(new { message = "Product updated successfully!" });
+            return Ok(new { message = "Product updated successfully!", productId = product.ProductId, status = product.Status });
+        }
+
+        private async Task<List<ProductAttributeValue>> BuildValidatedAttributesAsync(ProductDto dto)
+        {
+            var result = new List<ProductAttributeValue>();
+            if (dto.Attributes == null || !dto.Attributes.Any())
+                return result;
+
+            var validAttrIds = await _context.CategoryAttributes.Select(ca => ca.AttributeId).ToListAsync();
+
+            foreach (var a in dto.Attributes)
+            {
+                int attrId = a.AttributeId;
+                if (!validAttrIds.Contains(attrId) && !string.IsNullOrWhiteSpace(a.AttributeName))
+                {
+                    var match = await _context.CategoryAttributes
+                        .FirstOrDefaultAsync(ca => ca.Name.ToLower() == a.AttributeName.ToLower() &&
+                                                  (ca.CategoryId == dto.SubCategoryId || ca.CategoryId == dto.CategoryId));
+                    if (match != null)
+                    {
+                        attrId = match.AttributeId;
+                    }
+                }
+
+                if (validAttrIds.Contains(attrId))
+                {
+                    result.Add(new ProductAttributeValue
+                    {
+                        CategoryAttributeId = attrId,
+                        AttributeName = a.AttributeName ?? "Attribute",
+                        Value = a.Value ?? ""
+                    });
+                }
+            }
+
+            return result;
         }
 
         // =====================

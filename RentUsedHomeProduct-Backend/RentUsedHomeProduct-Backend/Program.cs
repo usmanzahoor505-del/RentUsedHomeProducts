@@ -63,9 +63,33 @@ if (!Directory.Exists(productsUploadDir))
 {
     Directory.CreateDirectory(productsUploadDir);
 }
+var avatarsUploadDir = Path.Combine(webRootPath, "uploads", "avatars");
+if (!Directory.Exists(avatarsUploadDir))
+{
+    Directory.CreateDirectory(avatarsUploadDir);
+}
 builder.Environment.WebRootPath = webRootPath;
 
 var app = builder.Build();
+
+// Ensure profile_image_url column exists on Users table across local & cloud SQL Server DBs
+using (var scope = app.Services.CreateScope())
+{
+    try
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Database.ExecuteSqlRaw(@"
+            IF COL_LENGTH('Users', 'profile_image_url') IS NULL
+            BEGIN
+                ALTER TABLE [Users] ADD [profile_image_url] NVARCHAR(500) NULL;
+            END
+        ");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Startup schema check warning: {ex.Message}");
+    }
+}
 
 // Configure middleware AFTER Build()
 if (app.Environment.IsDevelopment())
